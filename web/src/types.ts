@@ -161,7 +161,7 @@ export interface ProblemInfo {
   id: string;
   title: string;
   level: string;
-  topic: string | null; // lesson id, when one fits
+  topic: string | null; // technique label, when one fits
   builtin: boolean; // part of the hand-made curriculum (vs the company bank)
   companies: number[]; // indexes into the companies list from /api/problems
 }
@@ -183,7 +183,6 @@ export interface Problem extends Omit<ProblemInfo, "companies" | "builtin"> {
   solution: string;
   cases: ProblemCase[];
   total: number;
-  lesson: { id: string; title: string; concept: string; code: string; buggy: string } | null;
   companies: string[];
   difficulty: string | null;
   topics: string[];

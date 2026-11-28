@@ -3,6 +3,11 @@ import { motion } from "framer-motion";
 import { useStore } from "../store";
 import { show, snapshot } from "../trace";
 
+/** Narration text with `code` spans (only backticks: conditions can contain * and **). */
+function codeSpans(text: string) {
+  return text.split(/(`[^`]+`)/g).map((p, k) => (p.startsWith("`") ? <code key={k}>{p.slice(1, -1)}</code> : p));
+}
+
 /** Bottom-of-editor narration: a scrolling log of what each line did, plus the current step. */
 export function Narration() {
   const res = useStore((s) => s.res);
@@ -37,7 +42,7 @@ export function Narration() {
             title={`Jump back to step ${k + 1}`}
           >
             <span className="log-step">{k + 1}</span>
-            <span className="log-text">{s.did.join(" · ")}</span>
+            <span className="log-text">{codeSpans(s.did.join(" · "))}</span>
           </button>
         ))}
       </div>
@@ -55,7 +60,7 @@ export function Narration() {
                       : ""
                 }
               >
-                {d}
+                {codeSpans(d)}
               </li>
             ))}
           </ul>
@@ -75,7 +80,7 @@ export function Narration() {
           <div
             className={`next ${step.next.includes("outside") ? "badtext" : ""}`}
           >
-            👀 {step.next}
+            👀 {codeSpans(step.next)}
           </div>
         )}
         <div className="nowline">
@@ -93,42 +98,42 @@ export function Narration() {
   );
 }
 
-/** Right-hand stats: operation counters and the live call stack. */
-export function Inspector() {
+/** Console tab: how much work the code has done up to this step. */
+export function Cost() {
   const res = useStore((s) => s.res);
   const i = useStore((s) => s.step);
-  if (!res || !res.steps.length) {
-    return (
-      <div className="inspector">
-        <div className="pane-title">Cost so far</div>
-        <div className="muted pad">
-          Counters and the call stack appear here once you run.
-        </div>
-      </div>
-    );
-  }
-  const { frames } = snapshot(res, i);
+  if (!res || !res.steps.length) return <div className="muted pad">Counters appear here once you run.</div>;
   const c = res.steps[i].cnt;
   return (
-    <div className="inspector">
-      <div className="side">
-        <div className="pane-title">Cost so far</div>
-        <div className="counters">
-          <Counter label="lines run" v={c.steps} />
-          <Counter label="comparisons" v={c.cmp} />
-          <Counter label="swaps" v={c.swaps} />
-          <Counter label="writes" v={c.writes} />
-          <Counter label="calls" v={c.calls} />
-        </div>
-        <div className="pane-title">Call stack</div>
-        <div className="callstack">
-          {[...frames].reverse().map((f, k) => (
-            <div key={f.fid} className={`frame ${k === 0 ? "top" : ""}`}>
-              <code>{f.fn === "global" ? "<module>" : `${f.fn}()`}</code>
-              {f.line > 0 && <span className="muted small">line {f.line}</span>}
-            </div>
-          ))}
-        </div>
+    <div className="cost">
+      <div className="muted small console-hint">How much work your code has done up to this step.</div>
+      <div className="counters">
+        <Counter label="lines run" v={c.steps} />
+        <Counter label="comparisons" v={c.cmp} />
+        <Counter label="swaps" v={c.swaps} />
+        <Counter label="writes" v={c.writes} />
+        <Counter label="calls" v={c.calls} />
+      </div>
+    </div>
+  );
+}
+
+/** Console tab: the live call stack, innermost call on top. */
+export function CallStack() {
+  const res = useStore((s) => s.res);
+  const i = useStore((s) => s.step);
+  if (!res || !res.steps.length) return <div className="muted pad">The call stack appears here once you run.</div>;
+  const { frames } = snapshot(res, i);
+  return (
+    <div className="cost">
+      <div className="muted small console-hint">Functions running right now; the top one is where this step is.</div>
+      <div className="callstack">
+        {[...frames].reverse().map((f, k) => (
+          <div key={f.fid} className={`frame ${k === 0 ? "top" : ""}`}>
+            <code>{f.fn === "global" ? "<module>" : `${f.fn}()`}</code>
+            {f.line > 0 && <span className="muted small">line {f.line}</span>}
+          </div>
+        ))}
       </div>
     </div>
   );

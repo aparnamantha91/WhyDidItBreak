@@ -26,7 +26,7 @@ Open http://localhost:5173.
 - Crash explanations and wrong-answer diffs
 - Animated arrays, grids, graphs, linked lists, trees, stacks, heaps, and call trees
 - Timeline playback and clickable execution history
-- Worked lessons and reference solutions
+- Reference solutions
 - Saved drafts, progress, active-time tracking, and mistake summaries
 - Company-tagged and LeetCode-style problems
 

@@ -55,8 +55,9 @@ def test_runs_progress_and_time_to_solve():
     _attempt(FIXED)
     p = history.progress()["problems"]["running-sum"]
     assert p["status"] == "solved" and p["seconds_to_solve"] == 62 and p["solved_at"]
-    history.add_activity("running-sum", 5)  # time after solving doesn't change time-to-solve
-    assert history.progress()["problems"]["running-sum"]["seconds_to_solve"] == 62
+    history.add_activity("running-sum", 5)  # the clock stops once solved
+    p = history.progress()["problems"]["running-sum"]
+    assert p["seconds_to_solve"] == 62 and p["active_seconds"] == 62
 
 
 @pytest.mark.parametrize("pid,code,category", [
@@ -117,7 +118,7 @@ def test_api_records_and_skips_replays():
     c = TestClient(app)
     c.post("/api/run", json={"code": BUGGY, "problem_id": "running-sum", "test": 0})
     c.post("/api/run", json={"code": BUGGY, "problem_id": "running-sum", "test": 0, "watch": "replay"})
-    c.post("/api/run", json={"code": "print(1)", "watch": "sample", "watch_problem": "running-sum"})
+    c.post("/api/run", json={"code": BUGGY, "problem_id": "running-sum", "test": 0, "watch": "solution"})
     c.post("/api/run", json={"code": "print(1)"})  # playground: not recorded
     kinds = [r["kind"] for r in c.get("/api/learnings").json()["log"]]
     assert kinds == ["watch", "run"]

@@ -47,8 +47,8 @@ SKIP_TOPICS = {
     "Iterator": "class-design problem",
     "Data Stream": "class-design problem",
 }
-# LeetCode topic -> the closest lesson in lessons.py (first match wins)
-LESSON_FOR = [
+# LeetCode topic -> our technique label for the problem (first match wins)
+TOPIC_FOR = [
     ("Union Find", "union-find"), ("Shortest Path", "dijkstra"), ("Backtracking", "backtracking"),
     ("Heap (Priority Queue)", "heap"), ("Linked List", "linked-list"), ("Binary Search Tree", "bst"),
     ("Binary Tree", "bst"), ("Tree", "bst"), ("Breadth-First Search", "bfs"), ("Depth-First Search", "dfs"),
@@ -72,12 +72,12 @@ def work_dir() -> Path:
     return d
 
 
-def lesson_for(topics: list[str], difficulty: str = "") -> str | None:
-    for t, lesson in LESSON_FOR:
+def topic_for(topics: list[str], difficulty: str = "") -> str | None:
+    for t, label in TOPIC_FOR:
         if t in topics:
-            if lesson == "dp-memo" and "Matrix" in topics:
+            if label == "dp-memo" and "Matrix" in topics:
                 return "dp-grid"
-            return lesson
+            return label
     return "loops" if difficulty == "EASY" else None
 
 
@@ -196,7 +196,7 @@ def build(meta: dict, raw: dict) -> dict:
 
     kw = {k: raw[k] for k in SPEC_KEYS[5:] if raw.get(k) is not None}
     topics = json.loads(meta["topics"]) if isinstance(meta["topics"], str) else meta["topics"]
-    spec = P(meta["id"], meta["title"], LEVEL[meta["difficulty"]], lesson_for(topics, meta["difficulty"]),
+    spec = P(meta["id"], meta["title"], LEVEL[meta["difficulty"]], topic_for(topics, meta["difficulty"]),
              raw["fn"], raw["params"], raw["statement"], raw["solution"], raw["tests"], **kw)
     spec["difficulty"] = meta["difficulty"]
     spec["topics"] = topics
@@ -225,7 +225,7 @@ def validate(spec: dict) -> str | None:
     if spec.get("output") not in ("return", "arg0"):
         return f"unknown output mode {spec.get('output')!r}"
     for k in list((spec.get("kinds") or {}).values()) + [spec.get("ret")]:
-        if k not in (None, "linked", "tree"):
+        if k not in (None, "linked", "tree", "nary"):
             return f"unknown kind {k!r}"
     for code, what in ((spec["solution"], "solution"), (spec["starter"], "starter")):
         try:
@@ -385,7 +385,7 @@ def catalog() -> list[dict]:
     for r in rows:
         topics = json.loads(r["topics"])
         out.append({"id": r["id"], "title": r["title"], "level": r["level"], "difficulty": r["difficulty"],
-                    "topics": topics, "topic": lesson_for(topics, r["difficulty"])})
+                    "topics": topics, "topic": topic_for(topics, r["difficulty"])})
     return out
 
 

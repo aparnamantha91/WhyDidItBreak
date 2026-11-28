@@ -13,7 +13,8 @@ function active(): boolean {
     document.hasFocus() &&
     Date.now() - lastInput < IDLE_AFTER &&
     s.view === "studio" &&
-    !!s.problem
+    !!s.problem &&
+    s.progress[s.problem.id]?.status !== "solved" // the clock stops once the problem is solved
   );
 }
 
@@ -53,6 +54,8 @@ export function startActivityTracking() {
   // stepping through a trace counts as working, even with the keyboard idle
   useStore.subscribe((s, prev) => {
     if (s.step !== prev.step || s.code !== prev.code) touch();
+    // leaving the studio (problem list, learnings) stops the clock: report what was counted so far
+    if (prev.view === "studio" && s.view !== "studio" && s.problem?.id === prev.problem?.id) flush();
     if (s.problem?.id !== prev.problem?.id && prev.problem) {
       // switching problems: report the time to the problem it belongs to
       const seconds = prev.pendingActive;

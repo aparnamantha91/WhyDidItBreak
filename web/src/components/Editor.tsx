@@ -58,7 +58,9 @@ export function Editor() {
     const list: monaco.editor.IModelDeltaDecoration[] = [];
     const markers: monaco.editor.IMarkerData[] = [];
     const err = res?.error;
-    if (res && !dirty) {
+    // keep tracing highlights after an edit too: stepping an older trace still shows where it is
+    // (the playbar's "changed — run again" says the lines may have shifted)
+    if (res) {
       const step = res.steps[i];
       if (step) {
         // hit counts up to this step

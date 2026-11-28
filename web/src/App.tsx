@@ -1,13 +1,12 @@
 import { useEffect } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
-import { useStore } from "./store";
-import { Toolbar } from "./components/Toolbar";
+import { useStore, viewFromHash } from "./store";
+import { Playbar, StudioHeader, Toolbar } from "./components/Toolbar";
 import { Timeline } from "./components/Timeline";
 import { Editor } from "./components/Editor";
 import { Console } from "./components/Console";
 import { Visualizer } from "./components/Visualizer";
-import { Inspector } from "./components/Inspector";
-import { Problems } from "./components/Problems";
+import { Problems, ProblemsPage } from "./components/Problems";
 import { Learnings } from "./components/Learnings";
 import { startActivityTracking } from "./activity";
 
@@ -20,7 +19,7 @@ export default function App() {
   useEffect(() => {
     useStore.getState().init();
     startActivityTracking();
-    const onHash = () => useStore.setState({ view: location.hash === "#/learnings" ? "learnings" : "studio" });
+    const onHash = () => useStore.setState({ view: viewFromHash(), playing: false });
     window.addEventListener("popstate", onHash);
     window.addEventListener("hashchange", onHash);
     return () => {
@@ -69,9 +68,15 @@ export default function App() {
       <Toolbar />
       {view === "learnings" ? (
         <Learnings />
+      ) : view === "problems" ? (
+        <ProblemsPage />
       ) : (
       <>
-      <Timeline />
+      <StudioHeader />
+      <div className="playrow">
+        <Playbar />
+        <Timeline />
+      </div>
       <Group orientation="horizontal" className="main">
         {showPanel && (
           <>
@@ -94,15 +99,7 @@ export default function App() {
         </Panel>
         <Separator className="sep-v" />
         <Panel id="viz" minSize={340}>
-          <Group orientation="vertical">
-            <Panel id="canvas" defaultSize="72%" minSize={160}>
-              <Visualizer />
-            </Panel>
-            <Separator className="sep-h" />
-            <Panel id="inspector" defaultSize="28%" minSize={90}>
-              <Inspector />
-            </Panel>
-          </Group>
+          <Visualizer />
         </Panel>
       </Group>
       </>

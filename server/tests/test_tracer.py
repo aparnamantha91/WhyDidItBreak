@@ -1,6 +1,5 @@
 import pytest
 
-from server.lessons import LESSONS
 from server.tracer import run
 
 
@@ -67,8 +66,12 @@ def test_culprit_history():
     assert [h["v"] for h in c["history"]][-2:] == ["2", "3"]
 
 
-@pytest.mark.parametrize("lesson", LESSONS, ids=lambda l: l["id"])
-def test_lessons(lesson):
-    assert run(lesson["code"])["error"] is None
-    bad = run(lesson["buggy"])
-    assert bad["error"] is not None or bad["stdout"] != run(lesson["code"])["stdout"]
+def test_condition_checks_are_explained():
+    res = run("def f(x):\n    r = 0\n    while x <= r:\n        x -= 1\n    return x\n\nf(1331)\n")
+    nexts = [s["next"] for s in res["steps"] if s["next"]]
+    dids = [d for s in res["steps"] for d in s["did"]]
+    assert "Checking `while x <= r`: 1331 <= 0 is False, so the loop body is skipped (line 5 runs next)" in nexts
+    assert "`while x <= r` was False (1331 <= 0): skipped the loop body" in dids
+    res = run("n = [3]\ni = 0\nif i < len(n) and n[i] > 0:\n    i += 1\n")
+    assert any(s["next"] and "0 < 1 and 3 > 0 is True, so the indented block runs" in s["next"]
+               for s in res["steps"])

@@ -1,6 +1,8 @@
 """Turns raw state diffs into operations + plain-English narration per step."""
 from __future__ import annotations
 
+import ast
+
 from .values import deref, frame_by_fid, is_prim, shallow_same, show
 
 MAX_OPS = 8
@@ -222,7 +224,150 @@ def _element(step, var, idx):
     return show(v, heap)
 
 
+MAX_SUB = 24  # longest value written into a condition in place of its variable
+
+
+def _with_values(cond: str, step) -> str | None:
+    """The condition with each variable replaced by its value at this step, e.g. `1331 <= 0`."""
+    top = step["frames"][-1] if step["frames"] else None
+    if not top:
+        return None
+    try:
+        tree = ast.parse(cond, mode="eval")
+    except SyntaxError:
+        return None
+    changed = False
+
+    def prim(name):
+        v = top["vars"].get(name)
+        return v if v is not None and is_prim(v) else None
+
+    def int_of(e):
+        """Value of a simple integer index like `i`, `3` or `j + 1`; None for anything else."""
+        if isinstance(e, ast.Constant) and type(e.value) is int:
+            return e.value
+        if isinstance(e, ast.Name):
+            v = prim(e.id)
+            return v["v"] if v is not None and type(v.get("v")) is int else None
+        if isinstance(e, ast.UnaryOp) and isinstance(e.op, ast.USub):
+            a = int_of(e.operand)
+            return None if a is None else -a
+        if isinstance(e, ast.BinOp) and isinstance(e.op, (ast.Add, ast.Sub, ast.Mult, ast.FloorDiv)):
+            a, b = int_of(e.left), int_of(e.right)
+            if a is None or b is None or (isinstance(e.op, ast.FloorDiv) and b == 0):
+                return None
+            return {ast.Add: a + b, ast.Sub: a - b, ast.Mult: a * b}.get(type(e.op), a // b if b else 0)
+        return None
+
+    def lit(text):
+        return ast.Name(id=text, ctx=ast.Load())
+
+    class Sub(ast.NodeTransformer):
+        # simple values replace their names; lists etc. stay named unless indexed or measured
+        def visit_Name(self, node):
+            nonlocal changed
+            v = prim(node.id)
+            if v is None:
+                return node
+            text = show(v, step["heap"])
+            if len(text) > MAX_SUB:
+                return node
+            changed = True
+            return ast.copy_location(lit(text), node)
+
+        def visit_Subscript(self, node):
+            nonlocal changed
+            # a[i] / a[i][j] with simple indexes -> the element's value
+            idx, base = [], node
+            while isinstance(base, ast.Subscript):
+                i = int_of(base.slice)
+                if i is None:
+                    return self.generic_visit(node)
+                idx.insert(0, {"v": i})
+                base = base.value
+            if isinstance(base, ast.Name):
+                val = _element(step, base.id, idx)
+                if val is not None and len(val) <= MAX_SUB:
+                    changed = True
+                    return ast.copy_location(lit(val), node)
+            return node  # out of range (or not a plain variable): leave it as written
+
+        def visit_Call(self, node):
+            nonlocal changed
+            f, a = node.func, node.args
+            if isinstance(f, ast.Name) and f.id == "len" and len(a) == 1 and isinstance(a[0], ast.Name):
+                v = top["vars"].get(a[0].id)
+                o = deref(v, step["heap"]) if v is not None else None
+                if o and o.get("t") in ("list", "tuple", "deque", "set", "dict", "str"):
+                    n = len(o["entries"]) if o["t"] == "dict" else len(o["items"]) if "items" in o else None
+                    if n is not None:
+                        changed = True
+                        return ast.copy_location(lit(str(n)), node)
+            node.args = [self.visit(x) for x in node.args]  # keep function names as written
+            node.keywords = [self.visit(k) for k in node.keywords]
+            return node
+
+    out = ast.unparse(Sub().visit(tree))
+    return out if changed and out != cond else None
+
+
+def _outcome(steps: list[dict], k: int, br: dict) -> tuple[bool, int | None, int] | None:
+    """Whether the check at step k went into its body, the line it went to (None: the function
+    returned), and the step where that is first visible."""
+    fid = steps[k]["frames"][-1]["fid"] if steps[k]["frames"] else None
+    for j in range(k + 1, len(steps)):
+        s = steps[j]
+        if not s["frames"] or s["frames"][-1]["fid"] != fid:
+            continue  # inside a call made by the condition
+        if s["ev"] == "exception":
+            return None
+        if s["ev"] == "return":
+            return False, None, j
+        if s["ev"] == "line":
+            lo, hi = br["body"]
+            return lo <= s["line"] <= hi, s["line"], j
+    return None
+
+
+def _check_text(br: dict, filled: str | None, went_in: bool, to: int | None, top_level: bool,
+                future: bool) -> str:
+    """e.g. "Checking `while x <= reversed_half`: 1331 <= 0 is False, so the loop body is skipped
+    (line 10 runs next)"."""
+    loop = br["kind"] == "while"
+    shown = f"`{br['kind']} {br['cond']}`"
+    value = f"{filled} is {went_in}" if filled else f"it is {went_in}"
+    if went_in:
+        effect = "the loop body runs" if loop else "the indented block runs"
+    else:
+        effect = "the loop body is skipped" if loop else "the indented block is skipped"
+    if not went_in:
+        where = f"line {to}" if to is not None else "the program ends" if top_level else "the function returns"
+        effect += f" ({where} runs next)" if to is not None else f" ({where})"
+    if future:
+        return f"Checking {shown}: {value}, so {effect}"
+    past = ("entered the loop body" if loop else "ran the indented block") if went_in else \
+        ("skipped the loop body" if loop else "skipped the indented block")
+    return f"{shown} was {went_in}" + (f" ({filled})" if filled else "") + f": {past}"
+
+
 def annotate(steps: list[dict], meta: dict) -> None:
+    branches = {b["line"]: b for b in meta.get("branches", [])}
+    ahead: dict[int, str] = {}  # step at the check -> what it is about to decide
+    done: dict[int, str] = {}  # step where the outcome shows -> what it decided
+    for k, s in enumerate(steps):
+        br = branches.get(s["line"]) if s["ev"] == "line" else None
+        res = _outcome(steps, k, br) if br else None
+        if res is None:
+            continue
+        went_in, to, j = res
+        filled = _with_values(br["cond"], s)
+        top_level = s["frames"][-1].get("fn", "") in ("<module>", "global") if s["frames"] else True
+        ahead[k] = _check_text(br, filled, went_in, to, top_level, future=True)
+        done[j] = _check_text(br, filled, went_in, to, top_level, future=False)
+    _annotate(steps, meta, ahead, done)
+
+
+def _annotate(steps: list[dict], meta: dict, ahead: dict[int, str], done: dict[int, str]) -> None:
     roles = meta.get("roles", {})
     cmp_lines = set(meta.get("compare_lines", []))
     cnt = {"steps": 0, "cmp": 0, "swaps": 0, "writes": 0, "calls": 0}
@@ -237,6 +382,8 @@ def annotate(steps: list[dict], meta: dict) -> None:
             var_ops = _diff_vars(prev, cur)
             ops = heap_ops + var_ops
             did.extend(s for s in (_say(o) for o in ops[:MAX_OPS]) if s)
+        if k in done:
+            did.insert(0, done[k])
         if cur["ev"] == "call":
             cnt["calls"] += 1
             top = cur["frames"][-1] if cur["frames"] else {"vars": {}}
@@ -268,6 +415,9 @@ def annotate(steps: list[dict], meta: dict) -> None:
             bad = [a for a in acc if a.get("ok") is False]
             if bad:
                 nxt = f"About to access {bad[0]['text']} — that's outside {bad[0]['var']}!"
+        # an if/while check: say which way it goes (it already shows the values compared)
+        if k in ahead and (nxt is None or nxt.startswith("Comparing")):
+            nxt = f"{nxt} · {ahead[k]}" if nxt else ahead[k]
 
         cur["ops"] = ops
         cur["did"] = did
