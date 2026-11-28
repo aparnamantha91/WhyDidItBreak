@@ -264,7 +264,7 @@ export interface Learnings {
     median_seconds_to_solve: number | null;
     first_try: number;
     streak: number;
-    daily: { day: string; minutes: number }[];
+    daily: { day: string; minutes: number; runs: number }[]; // a year, from a Sunday to today
     runs: number;
     submits: number;
   };
