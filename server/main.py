@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import bank, history, judge, problems, tracer
+from . import bank, demand, history, judge, problems, tracer
 
 @asynccontextmanager
 async def _lifespan(_app):
@@ -161,11 +161,13 @@ def get_run(run_id: int):
 def list_problems():
     # company names are sent once and referenced by index: the bank has thousands of problems
     rows = problems.catalog()
+    patterns = demand.annotate(rows)  # rank / tier per level, so learners can focus on what's asked most
     names = sorted({c for r in rows for c in r["companies"]}, key=str.lower)
     index = {c: i for i, c in enumerate(names)}
     for r in rows:
         r["companies"] = [index[c] for c in r["companies"]]
-    return {"levels": problems.LEVELS, "companies": names, "problems": rows}
+    return {"levels": problems.LEVELS, "companies": names, "problems": rows, "patterns": patterns,
+            "lists": demand.LIST_NAMES}
 
 
 @app.get("/api/problems/{problem_id}")
