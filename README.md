@@ -41,3 +41,7 @@ make test
 Progress and drafts are stored locally in `~/.whydidbreak/progress.db`. Set `WDIB_DATA_DIR` to use another directory.
 
 Code runs locally with the server user's permissions. The server only binds to `127.0.0.1`.
+
+## License
+
+WhyDidItBreak is created and developed by [aparnamantha91](https://github.com/aparnamantha91). It is free to use, study, change and share for noncommercial purposes under the [PolyForm Noncommercial License 1.0.0](LICENSE). Selling it, or any copy or modified version of it, or any other commercial use, is not permitted without written permission. Copies and derived works must keep the `Required Notice` lines in [LICENSE](LICENSE) unchanged.
