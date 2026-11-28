@@ -1,12 +1,11 @@
 import pytest
 
-from server import judge, lessons
+from server import judge
 from server.problems import PROBLEMS, by_id
 
 
 @pytest.mark.parametrize("problem", PROBLEMS, ids=lambda p: p["id"])
 def test_reference_solution_passes_and_starter_does_not(problem):
-    assert lessons.by_id(problem["topic"]), "topic must name a lesson (the sample code)"
     res = judge.submit(problem["solution"], problem)
     assert res["passed"] == res["total"] == len(problem["tests"]), res
     starter = judge.submit(problem["starter"], problem)

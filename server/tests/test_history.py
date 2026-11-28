@@ -118,7 +118,7 @@ def test_api_records_and_skips_replays():
     c = TestClient(app)
     c.post("/api/run", json={"code": BUGGY, "problem_id": "running-sum", "test": 0})
     c.post("/api/run", json={"code": BUGGY, "problem_id": "running-sum", "test": 0, "watch": "replay"})
-    c.post("/api/run", json={"code": "print(1)", "watch": "sample", "watch_problem": "running-sum"})
+    c.post("/api/run", json={"code": BUGGY, "problem_id": "running-sum", "test": 0, "watch": "solution"})
     c.post("/api/run", json={"code": "print(1)"})  # playground: not recorded
     kinds = [r["kind"] for r in c.get("/api/learnings").json()["log"]]
     assert kinds == ["watch", "run"]

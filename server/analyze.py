@@ -25,6 +25,7 @@ def code_meta(code: str) -> dict:
     recursive: list[str] = []
     compare_lines: set[int] = set()
     loops: list[dict] = []
+    branches: list[dict] = []
     heap_funcs = {"heappush", "heappop", "heapify", "heappushpop", "heapreplace"}
 
     for n in ast.walk(tree):
@@ -72,7 +73,11 @@ def code_meta(code: str) -> dict:
         elif isinstance(n, ast.While):
             loops.append({"line": n.lineno, "end": n.end_lineno, "kind": "while",
                           "names": _names(n.test), "cond": ast.unparse(n.test)})
-        elif isinstance(n, ast.For):
+        if isinstance(n, (ast.If, ast.While)) and n.body:
+            # where the body sits, so the narration can say whether a check went in or skipped it
+            branches.append({"line": n.lineno, "kind": "while" if isinstance(n, ast.While) else "if",
+                             "cond": ast.unparse(n.test), "body": [n.body[0].lineno, n.body[-1].end_lineno]})
+        if isinstance(n, ast.For):
             loops.append({"line": n.lineno, "end": n.end_lineno, "kind": "for",
                           "names": _names(n.target) + _names(n.iter),
                           "cond": f"{ast.unparse(n.target)} in {ast.unparse(n.iter)}"})
@@ -94,4 +99,5 @@ def code_meta(code: str) -> dict:
         "recursive": recursive,
         "compare_lines": sorted(compare_lines),
         "loops": loops,
+        "branches": branches,
     }

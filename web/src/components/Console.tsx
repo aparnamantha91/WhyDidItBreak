@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "../store";
-import { Narration } from "./Inspector";
+import { CallStack, Cost, Narration } from "./Inspector";
 
-type Tab = "steps" | "output";
+type Tab = "steps" | "output" | "cost" | "stack";
 
-/** Panel under the editor: the step narration, and what print() has written so far. */
+/** Panel under the editor: the step narration, what print() has written so far, the cost counters and the call stack. */
 export function Console() {
   const res = useStore((s) => s.res);
   const i = useStore((s) => s.step);
@@ -29,8 +29,14 @@ export function Console() {
           Output
           {lines > 0 && <span className={`tab-badge ${fresh ? "new" : "count"}`}>{fresh ? "new" : lines}</span>}
         </button>
+        <button className={tab === "cost" ? "on" : ""} onClick={() => setTab("cost")} title="Lines run, comparisons, swaps, writes and calls up to the current step">
+          Cost so far
+        </button>
+        <button className={tab === "stack" ? "on" : ""} onClick={() => setTab("stack")} title="Which functions are running at the current step">
+          Call stack
+        </button>
       </div>
-      {tab === "steps" ? <Narration /> : <Output />}
+      {tab === "steps" ? <Narration /> : tab === "output" ? <Output /> : tab === "cost" ? <Cost /> : <CallStack />}
     </div>
   );
 }

@@ -1,8 +1,7 @@
 """LeetCode-style practice problems.
 
 Each problem names a function the user must write. `tests` are argument lists; the
-expected answers come from running `solution`. `topic` points at a lesson in
-lessons.py, which is offered as sample code to look up.
+expected answers come from running `solution`. `topic` is a short technique label.
 """
 from __future__ import annotations
 
