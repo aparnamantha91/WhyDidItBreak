@@ -1,4 +1,7 @@
-import { useStore } from "../store";
+import type { ReactNode } from "react";
+import { useStore, type View } from "../store";
+import { duration } from "../format";
+import { LEVEL_ICON } from "./Problems";
 
 const SPEEDS: [string, number][] = [
   ["0.1×", 4500],
@@ -10,15 +13,34 @@ const SPEEDS: [string, number][] = [
   ["10×", 35],
 ];
 
+/** Small line icons for the app nav, drawn in the current text colour. */
+const ICON: Record<View, ReactNode> = {
+  problems: (
+    <>
+      <path d="M9 6h11M9 12h11M9 18h11" />
+      <path d="M4 6h.01M4 12h.01M4 18h.01" strokeWidth="3" />
+    </>
+  ),
+  studio: <path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16" />,
+  learnings: (
+    <>
+      <path d="M9 18h6M10 21h4" />
+      <path d="M12 3a6 6 0 0 0-3.6 10.8c.6.5 1 1.2 1 2V16h5.2v-.2c0-.8.4-1.5 1-2A6 6 0 0 0 12 3z" />
+    </>
+  ),
+};
+const NAV: [View, string, string][] = [
+  ["problems", "Problems", "Browse all problems"],
+  ["studio", "Code", "The coding studio"],
+  ["learnings", "Learnings", "Your progress, mistakes and run history"],
+];
+
+/** The app bar: brand and page navigation, the same on every page. */
 export function Toolbar() {
-  const s = useStore();
-  const n = s.res?.steps.length ?? 0;
-  const err = s.res?.error;
+  const view = useStore((s) => s.view);
+  const setView = useStore((s) => s.setView);
   return (
     <div className="toolbar">
-      <button className="icon-btn" title="Problems" onClick={s.togglePanel}>
-        ☰
-      </button>
       <div className="brand">
         <span className="brand-mark">
           <i style={{ height: 8 }} />
@@ -30,27 +52,93 @@ export function Toolbar() {
           Why<b>Did</b>It<span className="brand-break">Break</span>
         </span>
       </div>
-      <button className="run-btn" onClick={s.run} disabled={s.running} title="Run (Ctrl/⌘ + Enter)">
-        {s.running ? <span className="spinner small" /> : "▶"} Run
+      <nav className="nav">
+        {NAV.map(([v, label, title]) => (
+          <button key={v} className={view === v ? "on" : ""} onClick={() => setView(v)} title={title}>
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              {ICON[v]}
+            </svg>
+            {label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+/** The studio's page header: what you're working on and the actions for it. */
+export function StudioHeader() {
+  const s = useStore();
+  const p = s.problem;
+  const row = p ? s.progress[p.id] : undefined;
+  const cases = p ? (s.submitRes && !s.submitRes.fatal ? p.total : p.cases.length) : 0;
+  return (
+    <header className="studio-head">
+      <button className="icon-btn" title={s.showPanel ? "Hide the side panel" : "Show the side panel"} onClick={s.togglePanel}>
+        ☰
       </button>
-      {s.problem && (!s.viewing || s.viewing.kind === "solution" || s.viewing.kind === "replay") && (
-        <select className="speed" value={s.testIndex} onChange={(e) => s.setTest(Number(e.target.value))} title="Which test Run traces">
-          {Array.from({ length: s.submitRes && !s.submitRes.fatal ? s.problem.total : s.problem.cases.length }, (_, k) => (
-            <option key={k} value={k}>
-              test {k + 1}
-            </option>
-          ))}
-          {s.testIndex >= (s.submitRes && !s.submitRes.fatal ? s.problem.total : s.problem.cases.length) && (
-            <option value={s.testIndex}>test {s.testIndex + 1}</option>
+      <div className="sh-info">
+        <div className="sh-title">
+          <button className="link sh-crumb" onClick={() => s.setView("problems")} title="Browse problems (pauses the clock)">
+            Problems /
+          </button>
+          <h1>{p ? p.title : "Playground"}</h1>
+          {row?.status === "solved" && <span className="pd-solved">✓ Solved</span>}
+        </div>
+        <div className="sh-meta">
+          {p ? (
+            <>
+              <span className="sh-level">
+                {LEVEL_ICON[p.level]} {p.level}
+                {p.topic && <> · {p.topic.replace(/-/g, " ")}</>}
+              </span>
+              <span title="Active time counts only while you're working in this tab">
+                ⏱ {duration((row?.active_seconds ?? 0) + s.pendingActive)} active
+                {row?.seconds_to_solve != null && <> · solved in {duration(row.seconds_to_solve)}</>}
+              </span>
+              {row && (row.runs > 0 || row.submits > 0) && (
+                <span>
+                  {row.runs} run{row.runs === 1 ? "" : "s"} · {row.submits} submit{row.submits === 1 ? "" : "s"}
+                </span>
+              )}
+            </>
+          ) : (
+            <span>Run any Python and watch it step by step. Not judged, not timed.</span>
           )}
-          <option value={-1}>my input</option>
-        </select>
-      )}
-      {s.problem && (
-        <button className="submit-btn" onClick={s.submit} disabled={s.submitting || s.running || !!s.viewing} title="Check every test">
-          {s.submitting ? <span className="spinner small" /> : "✔"} Submit
+        </div>
+      </div>
+      <div className="sh-actions">
+        {p && (
+          <select className="speed" value={s.testIndex} onChange={(e) => s.setTest(Number(e.target.value))} title="Which test Run traces">
+            {Array.from({ length: cases }, (_, k) => (
+              <option key={k} value={k}>
+                test {k + 1}
+              </option>
+            ))}
+            {s.testIndex >= cases && <option value={s.testIndex}>test {s.testIndex + 1}</option>}
+            <option value={-1}>my input</option>
+          </select>
+        )}
+        <button className="run-btn" onClick={s.run} disabled={s.running} title="Run (Ctrl/⌘ + Enter)">
+          {s.running ? <span className="spinner small" /> : "▶"} Run
         </button>
-      )}
+        {p && (
+          <button className="submit-btn" onClick={s.submit} disabled={s.submitting || s.running || !!s.viewing} title="Check every test">
+            {s.submitting ? <span className="spinner small" /> : "✔"} Submit
+          </button>
+        )}
+      </div>
+    </header>
+  );
+}
+
+/** Playback controls; sits at the left of the timeline. */
+export function Playbar() {
+  const s = useStore();
+  const n = s.res?.steps.length ?? 0;
+  const err = s.res?.error;
+  return (
+    <div className="playbar">
       <div className="transport">
         <button onClick={() => s.setStep(0)} disabled={!n} title="First step (Home)">⏮</button>
         <button onClick={() => s.stepBy(-1)} disabled={!n} title="Back (←)">◀</button>
@@ -73,10 +161,7 @@ export function Toolbar() {
           💥 jump to crash
         </button>
       )}
-      {s.dirty && s.res && s.view === "studio" && <span className="stale">changed — run again</span>}
-      <button className={`learn-btn ${s.view === "learnings" ? "on" : ""}`} onClick={() => s.setView(s.view === "learnings" ? "studio" : "learnings")} title="Your progress, mistakes and run history">
-        📈 Learnings
-      </button>
+      {s.dirty && s.res && <span className="stale">changed — run again</span>}
     </div>
   );
 }

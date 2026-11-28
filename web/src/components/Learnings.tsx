@@ -13,7 +13,6 @@ export function Learnings() {
   const [err, setErr] = useState<string | null>(null);
   const [cat, setCat] = useState<string | null>(null);
   const progress = useStore((s) => s.progress); // refetch after resets
-  const setView = useStore((s) => s.setView);
 
   const load = () =>
     fetch("/api/learnings")
@@ -31,7 +30,6 @@ export function Learnings() {
     <div className="learn">
       <div className="learn-inner">
         <header className="learn-head">
-          <button className="link" onClick={() => setView("studio")}>← Back to the studio</button>
           <h1>Your learnings</h1>
           <div className="learn-actions">
             <button className="ghost-btn" disabled={empty} onClick={() => download(data)}>⬇ Download as Markdown</button>

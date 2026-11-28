@@ -2,7 +2,7 @@ import { create } from "zustand";
 import type { Problem, ProblemInfo, ProgressRow, RunResult, SubmitResult } from "./types";
 
 const DEFAULT_CODE = `# Playground: write any Python, press Run (Ctrl/Cmd+Enter), then step through it.
-# Pick a problem on the left when you want something to solve.
+# Open Problems (top right) when you want something to solve.
 
 a = [5, 1, 4, 2, 8, 3]
 n = len(a)
@@ -38,12 +38,15 @@ function loadJson<T>(key: string, fallback: T): T {
   }
 }
 
-export type Tab = "desc" | "tests" | "sample" | "solution";
+export type Tab = "desc" | "tests" | "solution";
 export type Progress = Record<string, ProgressRow>;
-export type View = "studio" | "learnings";
+export type View = "studio" | "problems" | "learnings";
+const HASH: Record<View, string> = { studio: "", problems: "#/problems", learnings: "#/learnings" };
+export const viewFromHash = (): View =>
+  location.hash === "#/learnings" ? "learnings" : location.hash === "#/problems" ? "problems" : "studio";
 /** Reference (or old) code being watched read-only; the user's own draft is left untouched. */
 export interface Viewing {
-  kind: "sample" | "buggy" | "solution" | "replay";
+  kind: "solution" | "replay";
   code: string;
   label: string;
 }
@@ -94,7 +97,6 @@ interface State {
   problem: Problem | null; // null = playground
   progress: Progress;
   showPanel: boolean;
-  showList: boolean;
   tab: Tab;
   testIndex: number; // -1 = custom input
   custom: string;
@@ -112,16 +114,15 @@ interface State {
   togglePlay: () => void;
   setSpeed: (ms: number) => void;
   init: () => Promise<void>;
-  openProblem: (id: string) => Promise<void>;
+  openProblem: (id: string, stay?: boolean) => Promise<void>;
   openPlayground: () => void;
   resetCode: () => void;
   setTab: (t: Tab) => void;
-  setShowList: (v: boolean) => void;
   setTest: (i: number) => void;
   setCustom: (s: string) => void;
   runTest: (i: number) => Promise<void>;
   submit: () => Promise<void>;
-  watch: (kind: Viewing["kind"]) => Promise<void>;
+  watchSolution: () => Promise<void>;
   stopWatching: () => void;
   togglePanel: () => void;
   setHoverLine: (l: number | null) => void;
@@ -148,7 +149,6 @@ export const useStore = create<State>((set, get) => ({
   problem: null,
   progress: {},
   showPanel: load("wdib.panel", "1") === "1",
-  showList: true,
   tab: "desc",
   testIndex: 0,
   custom: "",
@@ -156,7 +156,7 @@ export const useStore = create<State>((set, get) => ({
   submitting: false,
   viewing: null,
   hoverLine: null,
-  view: location.hash === "#/learnings" ? "learnings" : "studio",
+  view: viewFromHash(),
   pendingActive: 0,
 
   setCode: (c) => {
@@ -179,12 +179,12 @@ export const useStore = create<State>((set, get) => ({
     try {
       const body: Record<string, unknown> = { code: viewing ? viewing.code : code };
       if (viewing) body.watch = viewing.kind;
-      // lesson samples are whole programs; everything else in problem mode is judged on a test case
-      if (problem && (!viewing || viewing.kind === "solution" || viewing.kind === "replay")) {
+      // in problem mode every run is judged on a test case
+      if (problem) {
         body.problem_id = problem.id;
         if (testIndex < 0) body.custom = custom;
         else body.test = testIndex;
-      } else if (problem) body.watch_problem = problem.id;
+      }
       const r = await fetch("/api/run", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -245,13 +245,14 @@ export const useStore = create<State>((set, get) => ({
       }
       await get().refreshProgress();
       const last = load("wdib.problem", "");
-      if (last && (j.problems as ProblemInfo[]).some((p) => p.id === last)) await get().openProblem(last);
+      if (last && (j.problems as ProblemInfo[]).some((p) => p.id === last)) await get().openProblem(last, true);
+      else if (get().view === "studio" && localStorage.getItem("wdib.code") === null) get().setView("problems"); // first visit
     } catch {
       /* server offline: netError will show on run */
     }
   },
 
-  openProblem: async (id) => {
+  openProblem: async (id, stay = false) => {
     const r = await fetch(`/api/problems/${id}`);
     if (!r.ok) return;
     const problem = (await r.json()) as Problem;
@@ -264,16 +265,15 @@ export const useStore = create<State>((set, get) => ({
       draft = null;
     }
     fetch(`/api/progress/${id}/open`, { method: "POST" }).then(() => get().refreshProgress(), () => {});
+    if (!stay) get().setView("studio");
     set({
       problem,
-      view: "studio",
       code: draft ?? load(draftKey(id), problem.starter),
       res: null,
       step: 0,
       playing: false,
       dirty: true,
       netError: null,
-      showList: false,
       tab: "desc",
       testIndex: 0,
       custom: "",
@@ -308,7 +308,6 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setTab: (tab) => set({ tab }),
-  setShowList: (showList) => set({ showList }),
   setTest: (testIndex) => set({ testIndex, dirty: true }),
   setCustom: (custom) => set({ custom, dirty: get().testIndex < 0 ? true : get().dirty }),
   runTest: async (i) => {
@@ -339,7 +338,7 @@ export const useStore = create<State>((set, get) => ({
       if (!r.ok) throw new Error(`Server returned ${r.status}`);
       const submitRes = { ...((await r.json()) as SubmitResult), code };
       await get().refreshProgress();
-      set({ submitRes, tab: "tests", showPanel: true, showList: false });
+      set({ submitRes, tab: "tests", showPanel: true });
       // go straight to the first case that broke, so there is something to debug
       const bad = submitRes.results.find((x) => x.status !== "pass" && x.status !== "skipped");
       await get().runTest(bad ? bad.index : Math.max(0, get().testIndex));
@@ -350,17 +349,10 @@ export const useStore = create<State>((set, get) => ({
     }
   },
 
-  watch: async (kind) => {
+  watchSolution: async () => {
     const { problem } = get();
     if (!problem) return;
-    const lesson = problem.lesson;
-    if (kind !== "solution" && !lesson) return;
-    const viewing: Viewing =
-      kind === "solution"
-        ? { kind, code: problem.solution, label: `Reference solution for “${problem.title}”` }
-        : kind === "buggy"
-          ? { kind, code: lesson!.buggy, label: `Sample with a bug: ${lesson!.title}` }
-          : { kind, code: lesson!.code, label: `Sample code: ${lesson!.title}` };
+    const viewing: Viewing = { kind: "solution", code: problem.solution, label: `Reference solution for “${problem.title}”` };
     set({ viewing, res: null, step: 0 });
     await get().run();
   },
@@ -395,7 +387,7 @@ export const useStore = create<State>((set, get) => ({
   },
 
   setView: (view) => {
-    const hash = view === "learnings" ? "#/learnings" : "";
+    const hash = HASH[view];
     if (location.hash !== hash) history.pushState(null, "", hash || location.pathname);
     set({ view, playing: false });
   },

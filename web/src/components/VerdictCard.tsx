@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useStore } from "../store";
 import { Culprits, md } from "./ErrorCard";
 
@@ -8,6 +9,12 @@ export function VerdictCard() {
   const setStep = useStore((s) => s.setStep);
   const testIndex = useStore((s) => s.testIndex);
   const setHoverLine = useStore((s) => s.setHoverLine);
+  // the full explanation is opt-in, so the card doesn't push the visualizer off screen
+  const [open, setOpenState] = useState(() => localStorage.getItem("wdib.why") === "1");
+  const setOpen = (o: boolean) => {
+    localStorage.setItem("wdib.why", o ? "1" : "0");
+    setOpenState(o);
+  };
   const v = res?.verdict;
   if (!res || !v) return null;
   const name = testIndex < 0 ? "your input" : `test ${testIndex + 1}`;
@@ -28,35 +35,22 @@ export function VerdictCard() {
   if (v.status === "wrong") {
     const ret = res.return_step;
     const why = v.why;
+    const more = why && (why.detail.length > 0 || why.culprits.length > 0 || !!why.hint);
     return (
-      <div className="verdict warn">
-        <div className="v-title">❌ Wrong answer on {name}</div>
-        <div className="v-grid">
-          <span className="muted">input</span>
-          <code>{v.input}</code>
+      <div className="verdict warn compact">
+        <div className="v-line">
+          <span className="v-title">❌ Wrong answer on {name}</span>
+          <code className="v-in">{v.input}</code>
+        </div>
+        <div className="v-line">
+          <span className="muted">got</span>
+          <Answer text={v.got ?? ""} mark={why?.index} />
           <span className="muted">expected</span>
           <Answer text={v.expected ?? ""} mark={why?.index} good />
-          <span className="muted">returned</span>
-          <Answer text={v.got ?? ""} mark={why?.index} />
         </div>
         {why ? (
-          <div className="why">
-            <div className="why-head">🔎 Where it went wrong</div>
-            <div className="why-summary">{md(why.summary)}</div>
-            {why.detail.length > 0 && (
-              <ol className="why-steps">
-                {why.detail.map((d, k) => (
-                  <li key={k}>{md(d)}</li>
-                ))}
-              </ol>
-            )}
-            {why.culprits.length > 0 && <Culprits culprits={why.culprits} title="Values used on that line" />}
-            {why.hint && (
-              <div className="ec-hint">
-                <span>💡</span>
-                <span>{md(why.hint)}</span>
-              </div>
-            )}
+          <>
+            <div className="why-summary">🔎 {md(why.summary)}</div>
             <div className="why-jumps">
               {why.jumps.map((j, k) => (
                 <button key={k} className={`jump ${i === j.step ? "here" : ""}`} onClick={() => setStep(j.step)}
@@ -69,8 +63,31 @@ export function VerdictCard() {
                   ⏩ the return
                 </button>
               )}
+              {more && (
+                <button className="link v-more" onClick={() => setOpen(!open)} aria-expanded={open}>
+                  {open ? "Hide details ▴" : "Why? ▾"}
+                </button>
+              )}
             </div>
-          </div>
+            {open && more && (
+              <div className="why">
+                {why.detail.length > 0 && (
+                  <ol className="why-steps">
+                    {why.detail.map((d, k) => (
+                      <li key={k}>{md(d)}</li>
+                    ))}
+                  </ol>
+                )}
+                {why.culprits.length > 0 && <Culprits culprits={why.culprits} title="Values used on that line" />}
+                {why.hint && (
+                  <div className="ec-hint">
+                    <span>💡</span>
+                    <span>{md(why.hint)}</span>
+                  </div>
+                )}
+              </div>
+            )}
+          </>
         ) : (
           <>
             {v.diff && <div className="v-diff">{md(v.diff)}</div>}

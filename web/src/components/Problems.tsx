@@ -4,7 +4,7 @@ import type { SubmitRow } from "../types";
 import { md } from "./ErrorCard";
 import { duration } from "../format";
 
-const LEVEL_ICON: Record<string, string> = { Beginner: "🌱", Intermediate: "🔥", Advanced: "🚀" };
+export const LEVEL_ICON: Record<string, string> = { Beginner: "🌱", Intermediate: "🔥", Advanced: "🚀" };
 const STATUS: Record<SubmitRow["status"], [string, string]> = {
   pass: ["✓", "Passed"],
   wrong: ["✗", "Wrong answer"],
@@ -13,10 +13,73 @@ const STATUS: Record<SubmitRow["status"], [string, string]> = {
   skipped: ["–", "Not run"],
 };
 
+/** The studio's side panel: the open problem, or a note about the playground. */
 export function Problems() {
   const problem = useStore((s) => s.problem);
-  const showList = useStore((s) => s.showList);
-  return <div className="problems">{showList || !problem ? <ProblemList /> : <ProblemDetail />}</div>;
+  const setView = useStore((s) => s.setView);
+  return (
+    <div className="problems">
+      {problem ? (
+        <ProblemDetail />
+      ) : (
+        <div className="pd-body">
+          <p className="muted">
+            Write and run any Python here and watch it step by step. Nothing is judged and nothing is timed.
+          </p>
+          <button className="ghost-btn strong" onClick={() => setView("problems")}>
+            Pick a problem to practise
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** Full-page problem browser: leaving the studio here stops the clock on the open problem. */
+export function ProblemsPage() {
+  const { problem, progress, pendingActive, setView, openPlayground } = useStore();
+  const row = problem ? progress[problem.id] : undefined;
+  return (
+    <div className="learn">
+      <div className="learn-inner browse">
+        {problem ? (
+          <div className="resume">
+            <div>
+              <div className="muted small">You were working on</div>
+              <div className="resume-title">
+                {problem.title}
+                {row?.status === "solved" && <span className="pd-solved">✓ Solved</span>}
+              </div>
+              <div className="muted small">
+                {LEVEL_ICON[problem.level]} {problem.level} · ⏱ {duration((row?.active_seconds ?? 0) + pendingActive)} active
+                {row?.status !== "solved" && " · clock paused while you browse"}
+              </div>
+            </div>
+            <button className="run-btn" onClick={() => setView("studio")}>
+              Continue coding →
+            </button>
+          </div>
+        ) : (
+          <div className="resume">
+            <div>
+              <div className="resume-title">🧪 Playground</div>
+              <div className="muted small">Run any Python and watch it step by step. Not judged, not timed.</div>
+            </div>
+            <button
+              className="ghost-btn"
+              onClick={() => {
+                openPlayground();
+                setView("studio");
+              }}
+            >
+              Open the playground →
+            </button>
+          </div>
+        )}
+        <ProblemList />
+      </div>
+    </div>
+  );
 }
 
 const WINDOWS: [string, string][] = [
@@ -49,7 +112,7 @@ function useFilters(): [Filters, (f: Partial<Filters>) => void] {
 }
 
 function ProblemList() {
-  const { problems, levels, companies, problem, progress, openProblem, openPlayground, setShowList } = useStore();
+  const { problems, levels, companies, problem, progress, openProblem } = useStore();
   const [f, setFilter] = useFilters();
   const [companyText, setCompanyText] = useState(f.company);
   const [freq, setFreq] = useState<Record<string, number> | null>(null);
@@ -102,11 +165,6 @@ function ProblemList() {
           <span className="muted small">
             {solved} / {problems.length} solved
           </span>
-        )}
-        {problem && (
-          <button className="link pl-back" onClick={() => setShowList(false)}>
-            back to {problem.title} →
-          </button>
         )}
       </div>
       {problems.length > 0 && (
@@ -219,20 +277,6 @@ function ProblemList() {
       })}
       {!problems.length && <div className="muted pad small">Problems load from the Python server…</div>}
       {filtering && !visible.length && <div className="muted pad small">No problems match these filters.</div>}
-      <div className="level">
-        <div className="level-title">🧪 Free practice</div>
-        <button
-          className={`p-item ${!problem ? "active" : ""}`}
-          onClick={() => {
-            openPlayground();
-            setShowList(true);
-          }}
-        >
-          <span className="p-mark">▷</span>
-          <span className="p-name">Playground</span>
-          <span className="p-topic">run any code</span>
-        </button>
-      </div>
     </>
   );
 }
@@ -240,7 +284,6 @@ function ProblemList() {
 const TABS: [Tab, string][] = [
   ["desc", "Description"],
   ["tests", "Tests"],
-  ["sample", "Sample"],
   ["solution", "Solution"],
 ];
 
@@ -248,18 +291,12 @@ function ProblemDetail() {
   const problem = useStore((s) => s.problem)!;
   const tab = useStore((s) => s.tab);
   const setTab = useStore((s) => s.setTab);
-  const setShowList = useStore((s) => s.setShowList);
   const resetCode = useStore((s) => s.resetCode);
-  const row = useStore((s) => s.progress[problem.id]);
-  const pending = useStore((s) => s.pendingActive);
-  const status = row?.status;
   const submitRes = useStore((s) => s.submitRes);
   return (
     <>
+      {problem.companies?.length > 0 && <CompanyTags names={problem.companies} />}
       <div className="pd-top">
-        <button className="link" onClick={() => setShowList(true)}>
-          ← All problems
-        </button>
         <button className="link dim" title="Clear this problem's progress, time and run history" onClick={() => resetProblemPrompt(problem.id, problem.title)}>
           ⟲ reset progress
         </button>
@@ -270,24 +307,6 @@ function ProblemDetail() {
         >
           ↺ reset my code
         </button>
-      </div>
-      <div className="pd-title">
-        {problem.title}
-        {status === "solved" && <span className="pd-solved">✓ Solved</span>}
-      </div>
-      <div className="pd-meta">
-        {LEVEL_ICON[problem.level]} {problem.level}
-        {problem.topic && <> · {problem.topic.replace(/-/g, " ")}</>}
-      </div>
-      {problem.companies?.length > 0 && <CompanyTags names={problem.companies} />}
-      <div className="pd-stats" title="Active time counts only while you're working in this tab">
-        ⏱ {duration((row?.active_seconds ?? 0) + pending)} active
-        {row?.seconds_to_solve != null && <> · solved in {duration(row.seconds_to_solve)}</>}
-        {row && (row.runs > 0 || row.submits > 0) && (
-          <>
-            {" "}· {row.runs} run{row.runs === 1 ? "" : "s"}, {row.submits} submit{row.submits === 1 ? "" : "s"}
-          </>
-        )}
       </div>
       <div className="tabs">
         {TABS.map(([t, label]) => (
@@ -303,7 +322,6 @@ function ProblemDetail() {
       </div>
       {tab === "desc" && <Description />}
       {tab === "tests" && <Tests />}
-      {tab === "sample" && <Sample />}
       {tab === "solution" && <Solution key={problem.id} />}
     </>
   );
@@ -479,40 +497,9 @@ function Tests() {
   );
 }
 
-function Sample() {
-  const problem = useStore((s) => s.problem)!;
-  const viewing = useStore((s) => s.viewing);
-  const watch = useStore((s) => s.watch);
-  const running = useStore((s) => s.running);
-  const [buggy, setBuggy] = useState(false);
-  const lesson = problem.lesson;
-  if (!lesson) return <div className="pd-body muted">No sample for this topic.</div>;
-  return (
-    <div className="pd-body">
-      <div className="pd-sub first">{lesson.title}</div>
-      <p className="pd-statement">{md(lesson.concept)}</p>
-      <p className="muted small">
-        A worked example of the technique this problem practises. Watching it leaves your own code untouched.
-      </p>
-      <div className="seg">
-        <button className={!buggy ? "on" : ""} onClick={() => setBuggy(false)}>
-          ✓ Working
-        </button>
-        <button className={buggy ? "on bug" : ""} onClick={() => setBuggy(true)}>
-          🐞 With a typical bug
-        </button>
-      </div>
-      <pre className="ref-code">{buggy ? lesson.buggy : lesson.code}</pre>
-      <button className="ghost-btn strong" disabled={running} onClick={() => watch(buggy ? "buggy" : "sample")}>
-        ▶ {viewing?.kind === (buggy ? "buggy" : "sample") ? "Run it again" : buggy ? "Watch it break" : "Watch it run"}
-      </button>
-    </div>
-  );
-}
-
 function Solution() {
   const problem = useStore((s) => s.problem)!;
-  const watch = useStore((s) => s.watch);
+  const watchSolution = useStore((s) => s.watchSolution);
   const running = useStore((s) => s.running);
   const [open, setOpen] = useState(false);
   if (!open) {
@@ -521,7 +508,7 @@ function Solution() {
         <div className="reveal">
           <div className="reveal-title">Reference solution</div>
           <p className="muted">
-            Stuck? Try the hints and the sample code first. You learn most from the bug you find yourself.
+            Stuck? Try the hints first. You learn most from the bug you find yourself.
           </p>
           <button className="ghost-btn" onClick={() => setOpen(true)}>
             Reveal the solution
@@ -533,7 +520,7 @@ function Solution() {
   return (
     <div className="pd-body">
       <pre className="ref-code">{problem.solution}</pre>
-      <button className="ghost-btn strong" disabled={running} onClick={() => watch("solution")}>
+      <button className="ghost-btn strong" disabled={running} onClick={watchSolution}>
         ▶ Watch it run on the selected test
       </button>
       <p className="muted small">Watching it leaves your own code untouched.</p>

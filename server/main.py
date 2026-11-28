@@ -1,9 +1,8 @@
-"""FastAPI app: trace endpoint, lessons, and the built frontend."""
+"""FastAPI app: trace endpoint, problems, and the built frontend."""
 from __future__ import annotations
 
 import os
 from contextlib import asynccontextmanager
-from functools import lru_cache
 
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.gzip import GZipMiddleware
@@ -11,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import bank, history, judge, lessons, problems, tracer
+from . import bank, history, judge, problems, tracer
 
 @asynccontextmanager
 async def _lifespan(_app):
@@ -35,8 +34,7 @@ class RunRequest(BaseModel):
     problem_id: str | None = None
     test: int | None = None  # index into the problem's tests
     custom: str | None = None  # or a custom input, one argument per line
-    watch: str | None = None  # "sample" | "buggy" | "solution": reference code, recorded as watched
-    watch_problem: str | None = None  # the problem a watched sample belongs to (samples run unjudged)
+    watch: str | None = None  # "solution" (recorded as watched) | "replay" (not recorded)
 
 
 class SubmitRequest(BaseModel):
@@ -56,11 +54,7 @@ def run(req: RunRequest):
     if len(req.code) > 50_000:
         raise HTTPException(413, "Code too long")
     if not req.problem_id:
-        res = tracer.run(req.code, req.stdin)
-        if req.watch and req.watch != "replay" and req.watch_problem:
-            history.record_run(req.watch_problem, "watch", req.code,
-                               {"status": "pass", "title": f"Watched the {req.watch} code"})
-        return res
+        return tracer.run(req.code, req.stdin)
     problem = _problem(req.problem_id)
     try:
         args = judge.cases_of(problem, req.test, req.custom)
@@ -177,7 +171,7 @@ def list_problems():
 @app.get("/api/problems/{problem_id}")
 def get_problem(problem_id: str):
     problem = _problem(problem_id)
-    out = judge.detail(problem, lessons.by_id(problem["topic"]) if problem["topic"] else None)
+    out = judge.detail(problem)
     lc = problem.get("lc") or (problem["id"] if problem.get("bank") else None)
     out["companies"] = bank.company_tags().get(lc, []) if lc else []
     return out
@@ -195,32 +189,6 @@ def company(company: str, window: str = "all"):
     to_local = {p["lc"]: p["id"] for p in problems.PROBLEMS if p.get("lc")}
     return {"company": company, "window": window,
             "frequency": {to_local.get(slug, slug): f for slug, f in freq.items()}}
-
-
-@lru_cache(maxsize=64)
-def _expected(lesson_id: str) -> str | None:
-    lesson = lessons.by_id(lesson_id)
-    if not lesson:
-        return None
-    raw = tracer.run_raw(lesson["code"])
-    return None if raw.get("error") else raw["stdout"]
-
-
-@app.get("/api/lessons")
-def list_lessons():
-    return {
-        "levels": lessons.LEVELS,
-        "lessons": [{k: v for k, v in lesson.items() if k not in ("code", "buggy")}
-                    for lesson in lessons.LESSONS],
-    }
-
-
-@app.get("/api/lessons/{lesson_id}")
-def get_lesson(lesson_id: str):
-    lesson = lessons.by_id(lesson_id)
-    if not lesson:
-        raise HTTPException(404, "No such lesson")
-    return {**lesson, "expected": _expected(lesson_id)}
 
 
 if os.path.isdir(DIST):

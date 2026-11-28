@@ -372,7 +372,7 @@ def info(problem: dict) -> dict:
     return {k: problem[k] for k in ("id", "title", "level", "topic")}
 
 
-def detail(problem: dict, lesson: dict | None) -> dict:
+def detail(problem: dict) -> dict:
     visible = problem.get("visible", 3)
     notes = problem.get("explain", [])
     cases = []
@@ -390,7 +390,6 @@ def detail(problem: dict, lesson: dict | None) -> dict:
         "solution": problem["solution"],
         "cases": cases,
         "total": len(problem["tests"]),
-        "lesson": {k: lesson[k] for k in ("id", "title", "concept", "code", "buggy")} if lesson else None,
         "difficulty": problem.get("difficulty"),
         "topics": problem.get("topics", []),
     }
