@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Problem, ProblemInfo, ProgressRow, RunResult, SubmitResult } from "./types";
+import type { Patterns, Problem, ProblemInfo, ProgressRow, RunResult, SubmitResult } from "./types";
 
 const DEFAULT_CODE = `# Playground: write any Python, press Run (Ctrl/Cmd+Enter), then step through it.
 # Open Problems (top right) when you want something to solve.
@@ -94,6 +94,8 @@ interface State {
   problems: ProblemInfo[];
   levels: string[];
   companies: string[]; // every company that asks any problem, indexed by ProblemInfo.companies
+  patterns: Patterns; // most-asked techniques per level
+  listNames: Record<string, string>; // curated list key -> display name
   problem: Problem | null; // null = playground
   progress: Progress;
   showPanel: boolean;
@@ -146,6 +148,8 @@ export const useStore = create<State>((set, get) => ({
   problems: [],
   levels: [],
   companies: [],
+  patterns: {},
+  listNames: {},
   problem: null,
   progress: {},
   showPanel: load("wdib.panel", "1") === "1",
@@ -234,8 +238,14 @@ export const useStore = create<State>((set, get) => ({
     if (inited) return; // once per page load: re-opening the saved problem later would wipe live state
     inited = true;
     try {
-      const j = await api<{ problems: ProblemInfo[]; levels: string[]; companies: string[] }>("/api/problems");
-      set({ problems: j.problems, levels: j.levels, companies: j.companies });
+      const j = await api<{
+        problems: ProblemInfo[];
+        levels: string[];
+        companies: string[];
+        patterns?: Patterns;
+        lists?: Record<string, string>;
+      }>("/api/problems");
+      set({ problems: j.problems, levels: j.levels, companies: j.companies, patterns: j.patterns ?? {}, listNames: j.lists ?? {} });
       try {
         const p = await api<{ empty: boolean }>("/api/progress");
         if (p.empty) await importLocalStorage();

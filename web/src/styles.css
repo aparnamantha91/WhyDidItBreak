@@ -498,3 +498,14 @@ kbd { font-family: var(--mono); font-size: 11px; background: #1b2540; border: 1p
 .v-more { font-size: 12px; margin-left: auto; }
 .verdict.compact .why { margin-top: 2px; padding-top: 6px; gap: 6px; font-size: 13px; }
 .tabs.console-tabs button { padding: 6px 5px; }
+
+/* how often a problem is asked: tier badge, focus counts and top patterns per level */
+.p-tier { margin-right: 5px; font-size: 11px; }
+.level-focus { margin-left: 10px; text-transform: none; letter-spacing: 0; font-weight: 600; font-size: 11.5px; color: var(--sub); }
+.level-focus .link { font-size: 11.5px; font-weight: 700; color: #fb923c; }
+.level-focus .oktext { color: var(--ok); }
+.level-patterns { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 2px 6px 8px; }
+.pat-chip { background: rgba(167,139,250,.08); border: 1px solid rgba(167,139,250,.3); color: #c4b5fd; border-radius: 999px; padding: 1px 8px; font-size: 11.5px; }
+.pat-chip span { color: var(--dim); font-family: var(--mono); margin-left: 3px; }
+.pat-chip:hover, .pat-chip.on { background: rgba(167,139,250,.2); border-color: var(--violet); }
+.filters select.set { border-color: #fb923c; }

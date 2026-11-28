@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { load, save, useStore, type Tab } from "../store";
-import type { SubmitRow } from "../types";
+import type { ProblemInfo, SubmitRow, Tier } from "../types";
 import { md } from "./ErrorCard";
 import { duration } from "../format";
 
@@ -91,8 +91,9 @@ const WINDOWS: [string, string][] = [
 ];
 const PAGE = 60;
 
-type Filters = { q: string; company: string; window: string; topic: string; status: string; source: string };
-const NO_FILTERS: Filters = { q: "", company: "", window: "all", topic: "", status: "", source: "" };
+type Filters = { q: string; company: string; window: string; topic: string; status: string; source: string; focus: string };
+const NO_FILTERS: Filters = { q: "", company: "", window: "all", topic: "", status: "", source: "", focus: "" };
+const TIER_ICON: Record<Tier, string> = { must: "🔥", often: "⭐" };
 
 function useFilters(): [Filters, (f: Partial<Filters>) => void] {
   const [f, setF] = useState<Filters>(() => {
@@ -112,7 +113,7 @@ function useFilters(): [Filters, (f: Partial<Filters>) => void] {
 }
 
 function ProblemList() {
-  const { problems, levels, companies, problem, progress, openProblem } = useStore();
+  const { problems, levels, companies, problem, progress, openProblem, patterns, listNames } = useStore();
   const [f, setFilter] = useFilters();
   const [companyText, setCompanyText] = useState(f.company);
   const [freq, setFreq] = useState<Record<string, number> | null>(null);
@@ -144,9 +145,20 @@ function ProblemList() {
     if (f.status === "solved" && st !== "solved") return false;
     if (f.status === "unsolved" && st === "solved") return false;
     if (f.company && freq && !(p.id in freq)) return false;
+    if (f.focus === "must" && p.tier !== "must") return false;
+    if (f.focus === "often" && !p.tier) return false;
     return true;
   });
+  // most asked first: by the chosen company's frequency, else by overall rank within the level
   if (f.company && freq) visible.sort((a, b) => (freq[b.id] ?? 0) - (freq[a.id] ?? 0));
+  else visible.sort((a, b) => (a.rank ?? 1e9) - (b.rank ?? 1e9));
+  const why = (p: ProblemInfo) => {
+    const parts: string[] = [];
+    if (p.tier) parts.push(p.tier === "must" ? `Must-do: #${p.rank} most asked in ${p.level}` : `Often asked: #${p.rank} in ${p.level}`);
+    if (p.asked_by) parts.push(`asked by ${p.asked_by} compan${p.asked_by === 1 ? "y" : "ies"}, ${p.asked_recently} in the last 6 months`);
+    if (p.lists?.length) parts.push(`on ${p.lists.map((l) => listNames[l] ?? l).join(", ")}`);
+    return parts.join(" · ");
+  };
   const solved = problems.filter((p) => progress[p.id]?.status === "solved").length;
   const filtering = JSON.stringify(f) !== JSON.stringify(NO_FILTERS);
 
@@ -199,6 +211,16 @@ function ProblemList() {
             )}
           </div>
           <div className="f-row">
+            <select
+              className={f.focus ? "set" : ""}
+              value={f.focus}
+              onChange={(e) => setFilter({ focus: e.target.value })}
+              title="Most-asked problems in each level, from company interview data and the Blind 75 / Grind / NeetCode / Top Interview lists"
+            >
+              <option value="">All problems</option>
+              <option value="must">🔥 Must-do only</option>
+              <option value="often">🔥 Must-do + ⭐ Often asked</option>
+            </select>
             <select value={f.topic} onChange={(e) => setFilter({ topic: e.target.value })}>
               <option value="">Any topic</option>
               {topics.map((t) => (
@@ -240,11 +262,41 @@ function ProblemList() {
         if (!rows.length && filtering) return null;
         const limit = shown[lvl] ?? PAGE;
         const top = f.company && freq ? Math.max(1, ...rows.map((p) => freq[p.id] ?? 0)) : 0;
+        const all = problems.filter((p) => p.level === lvl);
+        const must = all.filter((p) => p.tier === "must");
+        const often = all.filter((p) => p.tier === "often").length;
+        const mustDone = must.filter((p) => progress[p.id]?.status === "solved").length;
+        const pats = patterns[lvl] ?? [];
         return (
           <div key={lvl} className="level">
             <div className="level-title">
               {LEVEL_ICON[lvl]} {lvl} <span className="level-count">{rows.length}</span>
+              {must.length > 0 && (
+                <span className="level-focus">
+                  <button className="link" onClick={() => setFilter({ focus: "must" })} title="Show only the must-do problems">
+                    🔥 {must.length} must-do
+                  </button>{" "}
+                  · ⭐ {often} often asked ·{" "}
+                  <span className={mustDone === must.length ? "oktext" : ""}>
+                    must-do solved {mustDone} / {must.length}
+                  </span>
+                </span>
+              )}
             </div>
+            {pats.length > 0 && (
+              <div className="level-patterns" title="Techniques that come up most among this level's must-do and often-asked problems">
+                <span className="muted small">Most-asked patterns:</span>
+                {pats.map((t) => (
+                  <button
+                    key={t.topic}
+                    className={`pat-chip ${f.topic === t.topic ? "on" : ""}`}
+                    onClick={() => setFilter({ topic: f.topic === t.topic ? "" : t.topic, focus: f.focus || "often" })}
+                  >
+                    {t.topic.replace(/-/g, " ")} <span>{t.count}</span>
+                  </button>
+                ))}
+              </div>
+            )}
             {rows.slice(0, limit).map((p) => {
               const st = progress[p.id]?.status;
               return (
@@ -252,7 +304,10 @@ function ProblemList() {
                   <span className={`p-mark ${st ?? ""}`} title={st === "solved" ? "Solved" : st === "tried" ? "Attempted" : "Not started"}>
                     {st === "solved" ? "✓" : st === "tried" ? "●" : "○"}
                   </span>
-                  <span className="p-name">{p.title}</span>
+                  <span className="p-name" title={why(p) || undefined}>
+                    {p.tier && <span className={`p-tier ${p.tier}`}>{TIER_ICON[p.tier]}</span>}
+                    {p.title}
+                  </span>
                   {top ? (
                     <span className="p-freq" title={`Frequency ${freq![p.id] ?? 0}`}>
                       <span style={{ width: `${Math.round(((freq![p.id] ?? 0) / top) * 100)}%` }} />
