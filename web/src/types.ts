@@ -164,7 +164,15 @@ export interface ProblemInfo {
   topic: string | null; // technique label, when one fits
   builtin: boolean; // part of the hand-made curriculum (vs the company bank)
   companies: number[]; // indexes into the companies list from /api/problems
+  rank: number; // 1 = most asked in its level
+  tier: Tier | null; // must = top 10% of its level, often = next 20%
+  lists: string[]; // curated lists it is on (keys of listNames in the store)
+  asked_by: number; // companies that ever asked it
+  asked_recently: number; // ... in the last 6 months
 }
+
+export type Tier = "must" | "often";
+export type Patterns = Record<string, { topic: string; count: number }[]>; // level -> top techniques
 
 export interface ProblemCase {
   index: number;
@@ -173,7 +181,8 @@ export interface ProblemCase {
   explain: string | null;
 }
 
-export interface Problem extends Omit<ProblemInfo, "companies" | "builtin"> {
+export interface Problem
+  extends Omit<ProblemInfo, "companies" | "builtin" | "rank" | "tier" | "lists" | "asked_by" | "asked_recently"> {
   statement: string;
   constraints: string[];
   hints: string[];
@@ -264,7 +273,7 @@ export interface Learnings {
     median_seconds_to_solve: number | null;
     first_try: number;
     streak: number;
-    daily: { day: string; minutes: number }[];
+    daily: { day: string; minutes: number; runs: number }[]; // a year, from a Sunday to today
     runs: number;
     submits: number;
   };
