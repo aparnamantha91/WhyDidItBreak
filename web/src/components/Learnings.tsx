@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { JournalEntry, Learnings as L, MistakeGroup, RunRecord } from "../types";
 import { diffLines, hunks } from "../diff";
@@ -59,7 +59,6 @@ export function Learnings() {
 
 function Overview({ data }: { data: L }) {
   const o = data.overview;
-  const max = Math.max(1, ...o.daily.map((d) => d.minutes));
   return (
     <section className="learn-sec">
       <div className="stat-row">
@@ -71,20 +70,106 @@ function Overview({ data }: { data: L }) {
         <Stat v={`${o.streak} day${o.streak === 1 ? "" : "s"}`} l="streak" />
         <Stat v={`${o.runs} / ${o.submits}`} l="runs / submits" />
       </div>
-      <div className="daily" title="Active minutes per day, last 30 days">
-        {o.daily.map((d) => (
-          <div key={d.day} className="daily-col" title={`${d.day}: ${d.minutes} min`}>
-            <div className="daily-bar" style={{ height: `${(d.minutes / max) * 100}%` }} />
-          </div>
-        ))}
-      </div>
-      <div className="daily-axis muted small">
-        <span>30 days ago</span>
-        <span>active minutes per day</span>
-        <span>today</span>
-      </div>
+      <ActivityGrid daily={o.daily} />
     </section>
   );
+}
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+/** GitHub-style year of squares: one column per week (Sun..Sat), darker = more active minutes. */
+function ActivityGrid({ daily }: { daily: L["overview"]["daily"] }) {
+  // shade by quartiles of the active days, so a few long days don't wash the rest out
+  const busy = daily.map((d) => d.minutes).filter((m) => m > 0).sort((a, b) => a - b);
+  const q = (f: number) => busy[Math.min(busy.length - 1, Math.floor(f * busy.length))] ?? 0;
+  const cuts = [q(0.25), q(0.5), q(0.75)];
+  const level = (d: { minutes: number; runs: number }) =>
+    d.minutes <= 0 ? (d.runs > 0 ? 1 : 0) : 1 + cuts.filter((c) => d.minutes > c).length;
+  const weeks: (typeof daily)[] = [];
+  daily.forEach((d, k) => (k % 7 === 0 ? weeks.push([d]) : weeks[weeks.length - 1].push(d)));
+  const total = daily.reduce((a, d) => a + d.minutes, 0);
+  const activeDays = daily.filter((d) => d.minutes > 0 || d.runs > 0).length;
+  const parse = (day: string) => new Date(`${day}T00:00:00`);
+  const boxRef = useRef<HTMLDivElement>(null);
+  const [tip, setTip] = useState<{ text: string; x: number; y: number } | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // on narrow screens start at today, like GitHub
+    if (scrollRef.current) scrollRef.current.scrollLeft = scrollRef.current.scrollWidth;
+  }, [daily.length]);
+  const label = (d: (typeof daily)[number]) =>
+    `${d.minutes > 0 ? `${fmtMin(d.minutes)} active` : "No active time"}${
+      d.runs ? ` · ${d.runs} run${d.runs === 1 ? "" : "s"}` : ""
+    } on ${parse(d.day).toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric", year: "numeric" })}`;
+  const show = (e: React.MouseEvent<HTMLElement>, d: (typeof daily)[number]) => {
+    const box = boxRef.current?.getBoundingClientRect();
+    const r = e.currentTarget.getBoundingClientRect();
+    if (box) setTip({ text: label(d), x: r.left + r.width / 2 - box.left, y: r.top - box.top });
+  };
+
+  return (
+    <div className="heat" ref={boxRef} onMouseLeave={() => setTip(null)}>
+      <div className="heat-head">
+        <b>{duration(Math.round(total * 60))}</b> of active time on <b>{activeDays}</b> day{activeDays === 1 ? "" : "s"} in
+        the last year
+      </div>
+      <div className="heat-scroll" ref={scrollRef} onScroll={() => setTip(null)}>
+        <div className="heat-grid" style={{ gridTemplateColumns: `28px repeat(${weeks.length}, 11px)` }}>
+          <span />
+          {weeks.map((w, k) => {
+            const m = parse(w[0].day).getMonth();
+            const first = k === 0 || parse(weeks[k - 1][0].day).getMonth() !== m;
+            return (
+              <span key={k} className="heat-month">
+                {first && k < weeks.length - 2 ? MONTHS[m] : ""}
+              </span>
+            );
+          })}
+          <div className="heat-days">
+            <span />
+            <span>Mon</span>
+            <span />
+            <span>Wed</span>
+            <span />
+            <span>Fri</span>
+            <span />
+          </div>
+          {weeks.map((w, k) => (
+            <div key={k} className="heat-week">
+              {w.map((d) => (
+                <span
+                  key={d.day}
+                  className={`heat-cell l${level(d)}`}
+                  aria-label={label(d)}
+                  onMouseEnter={(e) => show(e, d)}
+                  onMouseLeave={() => setTip(null)}
+                />
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="heat-legend muted small">
+        Less
+        {[0, 1, 2, 3, 4].map((l) => (
+          <span key={l} className={`heat-cell l${l}`} />
+        ))}
+        More
+      </div>
+      {tip && (
+        <div className="heat-tip" style={{ left: tip.x, top: tip.y }}>
+          {tip.text}
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** 0.4 -> "under a minute", 12.5 -> "13 min", 95 -> "1 h 35 min" */
+function fmtMin(m: number) {
+  if (m < 1) return "under a minute";
+  const t = Math.round(m);
+  return t < 60 ? `${t} min` : `${Math.floor(t / 60)} h${t % 60 ? ` ${t % 60} min` : ""}`;
 }
 
 function Stat({ v, l }: { v: string; l: string }) {

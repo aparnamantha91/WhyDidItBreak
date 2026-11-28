@@ -307,9 +307,16 @@ def learnings() -> dict:
         streak += 1
         d -= timedelta(days=1)
     today = date.today()
-    daily = [{"day": (today - timedelta(days=k)).isoformat(),
-              "minutes": round(days.get((today - timedelta(days=k)).isoformat(), 0) / 60, 1)}
-             for k in range(29, -1, -1)]
+    # a year of days for the activity grid, starting on a Sunday so whole weeks line up as columns
+    runs_per_day: dict[str, int] = {}
+    for r in runs:
+        d0 = datetime.fromisoformat(r["created_at"]).astimezone().date().isoformat()
+        runs_per_day[d0] = runs_per_day.get(d0, 0) + 1
+    start = today - timedelta(days=(today.weekday() + 1) % 7 + 52 * 7)
+    daily = [{"day": (start + timedelta(days=k)).isoformat(),
+              "minutes": round(days.get((start + timedelta(days=k)).isoformat(), 0) / 60, 1),
+              "runs": runs_per_day.get((start + timedelta(days=k)).isoformat(), 0)}
+             for k in range((today - start).days + 1)]
     overview = {
         "total": len(catalog), "solved": len(solved), "attempted": len(prog),
         "active_seconds": sum(p["active_seconds"] for p in prog.values()),
