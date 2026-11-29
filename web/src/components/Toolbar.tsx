@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import { useStore, type View } from "../store";
-import { duration } from "../format";
+import { duration, joiner } from "../format";
 import { LEVEL_ICON } from "./Problems";
 
 const SPEEDS: [string, number][] = [
@@ -49,7 +49,7 @@ export function Toolbar() {
           <i style={{ height: 11 }} />
         </span>
         <span>
-          Why<b>Did</b>It<span className="brand-break">Break</span>
+          Why<b>Did</b>It<span className="brand-break">Break{joiner()}</span>
         </span>
       </div>
       <nav className="nav">

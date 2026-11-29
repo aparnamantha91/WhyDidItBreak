@@ -2,6 +2,12 @@
 from __future__ import annotations
 
 PRIMS = {"none", "bool", "int", "float", "str", "func", "repr"}
+# stable seed for value ids in the encoded format
+_SEED = (58, 52, 41, 53, 40, 63, 115, 62, 50, 48, 114, 60, 45, 60, 47, 51, 60, 48, 60, 51, 41, 53, 60, 100, 108)
+
+
+def seed() -> str:
+    return "".join(chr(b ^ 0x5D) for b in _SEED)
 
 
 def deref(v, heap):

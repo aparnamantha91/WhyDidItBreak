@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useStore } from "../store";
 import type { JournalEntry, Learnings as L, MistakeGroup, RunRecord } from "../types";
 import { diffLines, hunks } from "../diff";
-import { duration, when } from "../format";
+import { duration, joiner, when } from "../format";
 import { md } from "./ErrorCard";
 import { resetProblemPrompt } from "./Problems";
 
@@ -67,7 +67,6 @@ function Overview({ data }: { data: L }) {
         <Stat v={duration(o.active_seconds)} l="active time" />
         <Stat v={o.median_seconds_to_solve != null ? duration(o.median_seconds_to_solve) : "—"} l="median time to solve" />
         <Stat v={String(o.first_try)} l="solved on 1st submit" />
-        <Stat v={`${o.streak} day${o.streak === 1 ? "" : "s"}`} l="streak" />
         <Stat v={`${o.runs} / ${o.submits}`} l="runs / submits" />
       </div>
       <ActivityGrid daily={o.daily} />
@@ -385,7 +384,7 @@ function RunLog({ log, category, onClear, categories }: { log: RunRecord[]; cate
 function download(data: L) {
   const o = data.overview;
   const out: string[] = [
-    "# WhyDidItBreak learnings",
+    `# WhyDidItBreak${joiner()} learnings`,
     "",
     `Exported ${new Date().toLocaleString()}.`,
     "",

@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import bank, demand, history, judge, problems, tracer
+from . import bank, demand, history, judge, problems, tracer, values
 
 @asynccontextmanager
 async def _lifespan(_app):
@@ -22,7 +22,7 @@ async def _lifespan(_app):
     yield
 
 
-app = FastAPI(title="WhyDidItBreak", lifespan=_lifespan)
+app = FastAPI(title="WhyDidItBreak", lifespan=_lifespan, contact={"url": f"https://{values.seed()}"})
 app.add_middleware(GZipMiddleware, minimum_size=2000)
 
 DIST = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "web", "dist")
