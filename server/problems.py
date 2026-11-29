@@ -142,7 +142,7 @@ def search_insert(nums, target):
        [[2, 4, 6, 8, 10], 9]],
       hints=["This is binary search for the first element that is `>= target`."]),
 
-    P("sort-list", "Sort a List", B, "bubble-sort", "sort_list", ["nums"],
+    P("sort-list", "Sort a List", B, "sorting", "sort_list", ["nums"],
       "Sort `nums` in increasing order **in place**, without using `sort` or `sorted`. "
       "Any algorithm is fine; bubble sort and insertion sort are good first choices.",
       '''\
@@ -161,7 +161,7 @@ def sort_list(nums):
       hints=["Bubble sort: compare neighbours `nums[j]` and `nums[j + 1]`, swap when out of order.",
              "Be careful that `j + 1` never reaches `len(nums)`."]),
 
-    P("move-zeroes", "Move Zeroes", B, "insertion-sort", "move_zeroes", ["nums"],
+    P("move-zeroes", "Move Zeroes", B, "two-pointers", "move_zeroes", ["nums"],
       "Move every `0` in `nums` to the end **in place**, keeping the other numbers in their original order.",
       '''\
 def move_zeroes(nums):
@@ -480,7 +480,7 @@ def power(x, n):
       hints=["`x**n` is `(x**(n//2))**2`, times one more `x` when `n` is odd.",
              "Compute the half power *once* and reuse it."]),
 
-    P("merge-sorted", "Merge Two Sorted Arrays", I, "merge-sort", "merge", ["a", "b"],
+    P("merge-sorted", "Merge Two Sorted Arrays", I, "two-pointers", "merge", ["a", "b"],
       "`a` and `b` are sorted lists. Return one sorted list containing all their elements. Don't use `sort`.",
       '''\
 def merge(a, b):
@@ -502,7 +502,7 @@ def merge(a, b):
       hints=["Keep one index into each list and repeatedly take the smaller front element.",
              "When one list is used up, the rest of the other still has to be copied."]),
 
-    P("sort-colors", "Sort Colors", I, "quick-sort", "sort_colors", ["nums"],
+    P("sort-colors", "Sort Colors", I, "two-pointers", "sort_colors", ["nums"],
       "`nums` contains only `0`, `1` and `2`. Sort it **in place** in a single pass, without `sort`.",
       '''\
 def sort_colors(nums):
@@ -524,7 +524,7 @@ def sort_colors(nums):
              "After swapping a 2 to the back, don't advance `mid`: the element that arrived is unchecked."]),
 
     # ================================================================ Advanced
-    P("max-depth", "Maximum Depth of Binary Tree", A, "bst", "max_depth", ["root"],
+    P("max-depth", "Maximum Depth of Binary Tree", A, "binary-tree", "max_depth", ["root"],
       "Return the number of nodes on the longest path from the root down to a leaf. An empty tree has depth 0.",
       '''\
 def max_depth(root):
@@ -537,7 +537,7 @@ def max_depth(root):
       kinds={"root": "tree"},
       hints=["The depth of a tree is 1 plus the deeper of its two subtrees.", "What is the depth of `None`?"]),
 
-    P("invert-tree", "Invert Binary Tree", A, "bst", "invert_tree", ["root"],
+    P("invert-tree", "Invert Binary Tree", A, "binary-tree", "invert_tree", ["root"],
       "Mirror a binary tree: swap the left and right child of every node. Return the root.",
       '''\
 def invert_tree(root):
@@ -732,7 +732,7 @@ def count_components(n, edges):
              "Each DFS started from an unvisited node discovers exactly one component.",
              "Union-Find solves this too."]),
 
-    P("network-delay", "Network Delay Time", A, "dijkstra", "network_delay", ["times", "n", "k"],
+    P("network-delay", "Network Delay Time", A, "shortest-path", "network_delay", ["times", "n", "k"],
       "A network has nodes `1..n`. Each entry of `times` is `[u, v, w]`: a signal takes `w` time to travel from "
       "`u` to `v` (one direction). A signal starts at node `k`. Return the time until **all** nodes have received "
       "it, or `-1` if some node is unreachable.",

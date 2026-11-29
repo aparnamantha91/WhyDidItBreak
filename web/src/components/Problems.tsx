@@ -308,16 +308,26 @@ function ProblemList() {
                     {p.tier && <span className={`p-tier ${p.tier}`}>{TIER_ICON[p.tier]}</span>}
                     {p.title}
                   </span>
+                  {p.topic && (
+                    <span className={`p-tag ${f.topic === p.topic ? "on" : ""}`} title="Main technique">
+                      {p.topic.replace(/-/g, " ")}
+                    </span>
+                  )}
                   {top ? (
                     <span className="p-freq" title={`Frequency ${freq![p.id] ?? 0}`}>
                       <span style={{ width: `${Math.round(((freq![p.id] ?? 0) / top) * 100)}%` }} />
                     </span>
-                  ) : p.companies.length ? (
-                    <span className="p-topic" title={p.companies.map((i) => companies[i]).join(", ")}>
-                      {p.companies.length} co.
-                    </span>
                   ) : (
-                    <span className="p-topic">{p.topic?.replace(/-/g, " ")}</span>
+                    <span
+                      className="p-topic p-co"
+                      title={
+                        p.companies.length
+                          ? `Asked in interviews at ${p.companies.length} compan${p.companies.length === 1 ? "y" : "ies"}: ${p.companies.map((i) => companies[i]).join(", ")}`
+                          : undefined
+                      }
+                    >
+                      {p.companies.length ? `${p.companies.length} compan${p.companies.length === 1 ? "y" : "ies"}` : ""}
+                    </span>
                   )}
                 </button>
               );

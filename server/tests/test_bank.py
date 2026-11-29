@@ -71,7 +71,7 @@ def test_import_validates_and_serves():
     assert problems.by_id("plus-one") is None  # not authored yet
     assert bank.import_specs([PLUS_ONE])["ready"] == 1
     p = problems.by_id("plus-one")
-    assert p["level"] == "Beginner" and p["fn"] == "plus_one" and p["topic"] == "loops"
+    assert p["level"] == "Beginner" and p["fn"] == "plus_one" and p["topic"] == "math"
     assert "def plus_one(digits):" in p["starter"]
     row = next(r for r in problems.catalog() if r["id"] == "plus-one")
     assert row["companies"] == ["Google", "Meta"] and not row["builtin"]
@@ -168,3 +168,24 @@ def test_nary_round_trip_as_return_value():
     p = problems.by_id("plus-one")
     for args in p["tests"]:  # serialising the built tree gives back exactly the input
         assert judge.expected(p, args) == args[0]
+
+
+def test_topic_labels_name_the_right_technique():
+    t = bank.topic_for
+    assert t(["Tree", "Depth-First Search", "Breadth-First Search", "Binary Tree"]) == "binary-tree"  # Same Tree
+    assert t(["Tree", "Depth-First Search", "Binary Search Tree", "Binary Tree"]) == "bst"
+    assert t(["Tree", "Depth-First Search", "Breadth-First Search"], "EASY") == "tree"  # N-ary
+    assert t(["Array", "Sorting"]) == "sorting"
+    assert t(["Depth-First Search", "Breadth-First Search", "Graph", "Topological Sort"]) == "topological-sort"
+    assert t(["Array", "Hash Table", "Prefix Sum"]) == "prefix-sum"
+    assert t(["Simulation"]) == "simulation"
+    assert t([], "EASY") == "loops" and t([], "MEDIUM") is None
+    assert t(["Array", "Queue", "Sliding Window", "Heap (Priority Queue)", "Monotonic Queue"]) == "sliding-window"
+
+
+def test_newer_leetcode_tags_count_as_the_same_technique():
+    t = bank.topic_for
+    assert t(["Array", "Union-Find", "Graph Theory", "Minimum Spanning Tree"]) == "union-find"
+    assert t(["Array", "Graph Theory", "Minimum Spanning Tree"]) == "minimum-spanning-tree"
+    assert t(["Graph Theory"]) == "graph"
+    assert t(["Array", "Dijkstra's Algorithm", "Graph Theory"]) == "shortest-path"

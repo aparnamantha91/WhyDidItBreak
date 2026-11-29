@@ -47,16 +47,43 @@ SKIP_TOPICS = {
     "Iterator": "class-design problem",
     "Data Stream": "class-design problem",
 }
-# LeetCode topic -> our technique label for the problem (first match wins)
+# LeetCode topic -> our technique label for the problem (first match wins, so the most specific
+# techniques come first and the broad ones -- math, strings, arrays -- last)
 TOPIC_FOR = [
-    ("Union Find", "union-find"), ("Shortest Path", "dijkstra"), ("Backtracking", "backtracking"),
-    ("Heap (Priority Queue)", "heap"), ("Linked List", "linked-list"), ("Binary Search Tree", "bst"),
-    ("Binary Tree", "bst"), ("Tree", "bst"), ("Breadth-First Search", "bfs"), ("Depth-First Search", "dfs"),
-    ("Graph", "dfs"), ("Dynamic Programming", "dp-memo"), ("Sliding Window", "sliding-window"),
-    ("Two Pointers", "two-pointers"), ("Binary Search", "binary-search"), ("Monotonic Stack", "stack"),
-    ("Stack", "stack"), ("Queue", "queue"), ("Hash Table", "hashmap"), ("Recursion", "recursion"),
-    ("Divide and Conquer", "merge-sort"), ("Sorting", "merge-sort"),
+    ("Union Find", "union-find"), ("Minimum Spanning Tree", "minimum-spanning-tree"),
+    ("Shortest Path", "shortest-path"), ("Trie", "trie"), ("Segment Tree", "segment-tree"),
+    ("Binary Indexed Tree", "binary-indexed-tree"), ("Backtracking", "backtracking"),
+    ("Sliding Window", "sliding-window"), ("Heap (Priority Queue)", "heap"), ("Linked List", "linked-list"),
+    ("Binary Search Tree", "bst"), ("Binary Tree", "binary-tree"), ("Tree", "tree"),
+    ("Topological Sort", "topological-sort"), ("Breadth-First Search", "bfs"), ("Depth-First Search", "dfs"),
+    ("Graph", "graph"), ("Dynamic Programming", "dp-memo"),
+    ("Two Pointers", "two-pointers"), ("Ordered Set", "ordered-set"), ("Binary Search", "binary-search"),
+    ("Monotonic Stack", "stack"), ("Stack", "stack"), ("Queue", "queue"), ("Prefix Sum", "prefix-sum"),
+    ("Bit Manipulation", "bit-manipulation"), ("String Matching", "string-matching"), ("Greedy", "greedy"),
+    ("Hash Table", "hashmap"), ("Recursion", "recursion"), ("Divide and Conquer", "divide-and-conquer"),
+    ("Sorting", "sorting"), ("Game Theory", "game-theory"), ("Simulation", "simulation"), ("Matrix", "matrix"),
+    ("Math", "math"), ("Enumeration", "enumeration"), ("String", "strings"), ("Array", "arrays"),
 ]
+# newer or more specific LeetCode tags -> the tag above that names the same technique
+TOPIC_ALIASES = {
+    "Union-Find": "Union Find", "Graph Theory": "Graph", "Directed Acyclic Graph": "Graph",
+    "Bipartite Graph": "Graph", "Strongly Connected Component": "Graph", "Eulerian Circuit": "Graph",
+    "Eulerian Path": "Graph", "Flow Network": "Graph", "Matching (Graph)": "Graph",
+    "Dijkstra's Algorithm": "Shortest Path", "Bellman–Ford Algorithm": "Shortest Path",
+    "Floyd–Warshall Algorithm": "Shortest Path", "0-1 BFS": "Shortest Path",
+    "Prim's Algorithm": "Minimum Spanning Tree", "Kruskal's Algorithm": "Minimum Spanning Tree",
+    "Memoization": "Dynamic Programming", "Knapsack Problem": "Dynamic Programming",
+    "0-1 Knapsack": "Dynamic Programming", "Complete Knapsack": "Dynamic Programming",
+    "Longest Increasing Subsequence": "Dynamic Programming", "Longest Common Subsequence": "Dynamic Programming",
+    "Bitmask": "Bit Manipulation", "Monotonic Queue": "Queue", "Doubly-Linked List": "Linked List",
+    "Rolling Hash": "String Matching", "Hash Function": "String Matching",
+    "Knuth–Morris–Pratt Algorithm": "String Matching", "Z Algorithm": "String Matching",
+    "Counting": "Hash Table", "Merge Sort": "Sorting", "Quicksort": "Sorting", "Bucket Sort": "Sorting",
+    "Counting Sort": "Sorting", "Radix Sort": "Sorting", "Sort": "Sorting", "Quickselect": "Sorting",
+    "Sweep Line": "Sorting", "Minimax": "Game Theory", "Brainteaser": "Math", "Number Theory": "Math",
+    "Combinatorics": "Math", "Geometry": "Math", "Greatest Common Divisor": "Math", "Probability and Statistics": "Math",
+    "Prime Factorization": "Math", "Brute-Force Search": "Enumeration",
+}
 MIN_TESTS = 6
 # problems with no topic tags are almost all JavaScript / pandas exercises; these few are real algorithms
 KEEP_UNTAGGED = {"maximum-team-size-with-overlapping-intervals", "find-root-of-a-colored-tree"}
@@ -73,6 +100,7 @@ def work_dir() -> Path:
 
 
 def topic_for(topics: list[str], difficulty: str = "") -> str | None:
+    topics = set(topics) | {TOPIC_ALIASES[t] for t in topics if t in TOPIC_ALIASES}
     for t, label in TOPIC_FOR:
         if t in topics:
             if label == "dp-memo" and "Matrix" in topics:
@@ -371,7 +399,12 @@ def load_seed(path: Path = SEED) -> int:
 def spec(problem_id: str) -> dict | None:
     with db.connect() as conn:
         r = conn.execute("SELECT spec FROM bank_problems WHERE id = ? AND status = 'ready'", (problem_id,)).fetchone()
-    return json.loads(r["spec"]) if r else None
+    if not r:
+        return None
+    out = json.loads(r["spec"])
+    if out.get("topics") is not None:  # the label stored with the spec may predate the current mapping
+        out["topic"] = topic_for(out["topics"], out.get("difficulty", ""))
+    return out
 
 
 def catalog() -> list[dict]:

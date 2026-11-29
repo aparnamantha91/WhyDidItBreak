@@ -509,3 +509,8 @@ kbd { font-family: var(--mono); font-size: 11px; background: #1b2540; border: 1p
 .pat-chip span { color: var(--dim); font-family: var(--mono); margin-left: 3px; }
 .pat-chip:hover, .pat-chip.on { background: rgba(167,139,250,.2); border-color: var(--violet); }
 .filters select.set { border-color: #fb923c; }
+
+/* each problem's main technique, in the list */
+.p-tag { flex: none; align-self: center; font-size: 11px; line-height: 1.5; padding: 0 7px; border-radius: 999px; color: #c4b5fd; background: rgba(167,139,250,.08); border: 1px solid rgba(167,139,250,.25); white-space: nowrap; }
+.p-tag.on { background: rgba(167,139,250,.22); border-color: var(--violet); }
+.p-co { min-width: 82px; text-align: right; }
