@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { useStore, type View } from "../store";
 import { duration, joiner } from "../format";
 import { LEVEL_ICON } from "./Problems";
+import { ProblemTags, StruggleHint } from "./TagPicker";
 
 const SPEEDS: [string, number][] = [
   ["0.1×", 4500],
@@ -106,6 +107,8 @@ export function StudioHeader() {
             <span>Run any Python and watch it step by step. Not judged, not timed.</span>
           )}
         </div>
+        {p && <ProblemTags problemId={p.id} />}
+        {p && <StruggleHint problemId={p.id} />}
       </div>
       <div className="sh-actions">
         {p && (

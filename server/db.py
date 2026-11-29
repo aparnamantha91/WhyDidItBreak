@@ -81,6 +81,20 @@ MIGRATIONS = [
     );
     CREATE INDEX bank_companies_company ON bank_companies (company, window);
     """,
+    # the user's own tags on problems ("revisit", "struggled", ...); kept when progress is reset
+    """
+    CREATE TABLE tags (
+        problem_id TEXT NOT NULL,
+        tag        TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (problem_id, tag)
+    );
+    CREATE INDEX tags_tag ON tags (tag);
+    CREATE TABLE tag_prompts (
+        problem_id   TEXT PRIMARY KEY,
+        dismissed_at TEXT NOT NULL
+    );
+    """,
 ]
 
 

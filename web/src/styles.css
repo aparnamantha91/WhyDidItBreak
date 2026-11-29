@@ -514,3 +514,39 @@ kbd { font-family: var(--mono); font-size: 11px; background: #1b2540; border: 1p
 .p-tag { flex: none; align-self: center; font-size: 11px; line-height: 1.5; padding: 0 7px; border-radius: 999px; color: #c4b5fd; background: rgba(167,139,250,.08); border: 1px solid rgba(167,139,250,.25); white-space: nowrap; }
 .p-tag.on { background: rgba(167,139,250,.22); border-color: var(--violet); }
 .p-co { min-width: 82px; text-align: right; }
+
+/* a solved problem reopened fresh: its accepted code is hidden until asked for */
+.solved-banner { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 7px 12px; background: rgba(52,211,153,.08); border-bottom: 1px solid rgba(52,211,153,.35); color: #a7f3d0; font-size: 12.5px; }
+.solved-banner .sb-actions { display: flex; align-items: center; gap: 6px; flex: none; }
+.solved-banner button { background: rgba(52,211,153,.15); color: #a7f3d0; border: 1px solid rgba(52,211,153,.45); border-radius: 7px; padding: 3px 10px; font-weight: 700; font-size: 12px; }
+.solved-banner button:hover { background: rgba(52,211,153,.28); }
+.solved-banner .sb-x { background: none; border: none; padding: 2px 6px; color: var(--dim); }
+
+/* the user's own tags */
+.tag-chip { display: inline-flex; align-items: center; gap: 3px; font-size: 11.5px; line-height: 1.5; padding: 0 8px; border-radius: 999px; color: #fcd34d; background: rgba(251,191,36,.1); border: 1px solid rgba(251,191,36,.35); white-space: nowrap; }
+.tag-chip.small { flex: none; align-self: center; font-size: 11px; padding: 0 7px; }
+.tag-chip.on { background: rgba(251,191,36,.25); border-color: #fbbf24; }
+.tag-x { background: none; border: none; color: #fcd34d; padding: 0 0 0 2px; font-size: 13px; line-height: 1; opacity: .7; }
+.tag-x:hover { opacity: 1; }
+.ptags { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px; }
+.tag-add { background: none; border: 1px dashed rgba(251,191,36,.45); color: #fcd34d; border-radius: 999px; padding: 0 9px; font-size: 11.5px; line-height: 1.6; }
+.tag-add:hover { background: rgba(251,191,36,.1); }
+.tag-pop { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 300px; display: grid; gap: 8px; padding: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
+.tag-pop-title { font-weight: 700; font-size: 13px; }
+.tag-pop-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.tag-choice { background: rgba(251,191,36,.06); border: 1px solid rgba(251,191,36,.3); color: #fde68a; border-radius: 999px; padding: 1px 9px; font-size: 12px; }
+.tag-choice.on { background: rgba(251,191,36,.25); border-color: #fbbf24; color: #fef3c7; }
+.tag-input { background: var(--bg); border: 1px solid var(--line); color: var(--text); border-radius: 7px; padding: 5px 8px; font-size: 12.5px; }
+.tag-err { color: #fda4af; font-size: 12px; }
+.struggle-hint { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-size: 12px; color: #fde68a; }
+.struggle-hint > button:not(.link) { background: rgba(251,191,36,.15); border: 1px solid rgba(251,191,36,.45); color: #fde68a; border-radius: 7px; padding: 1px 9px; font-weight: 700; font-size: 12px; }
+.struggle-hint .link { font-size: 12px; }
+.tag-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.tag-group { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+.tag-group-head { margin-bottom: 6px; }
+.tag-group-list { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.tag-group-list .link { font-size: 13px; text-align: left; }
+
+/* resume card for a solved problem: offer a retry instead of "continue" */
+.resume.solved { border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.06); }
+.resume-actions { display: flex; align-items: center; gap: 8px; flex: none; }

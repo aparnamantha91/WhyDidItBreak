@@ -4,6 +4,7 @@ import * as monaco from "monaco-editor/editor/editor.api";
 import "monaco-editor/languages/definitions/python/register";
 import editorWorker from "monaco-editor/editor/editor.worker?worker";
 import { useStore } from "../store";
+import { SolvedBanner } from "./SolvedBanner";
 
 // bundle Monaco locally (no CDN) so the app works fully offline on localhost
 self.MonacoEnvironment = { getWorker: () => new editorWorker() };
@@ -144,6 +145,7 @@ export function Editor() {
           <button onClick={stopWatching}>← Back to my code</button>
         </div>
       )}
+      <SolvedBanner />
       <MonacoEditor
         language="python"
         value={code}

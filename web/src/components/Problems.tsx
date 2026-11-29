@@ -37,12 +37,50 @@ export function Problems() {
 
 /** Full-page problem browser: leaving the studio here stops the clock on the open problem. */
 export function ProblemsPage() {
-  const { problem, progress, pendingActive, setView, openPlayground } = useStore();
+  const { problem, progress, pendingActive, setView, openPlayground, code, resumeDismissed, dismissResume } = useStore();
   const row = problem ? progress[problem.id] : undefined;
+  const solved = row?.status === "solved";
+  // a solved problem shows its starter code until you type: then it's a retry in progress
+  const retrying = solved && problem != null && code.trim() !== problem.starter.trim();
   return (
     <div className="learn">
       <div className="learn-inner browse">
-        {problem ? (
+        {problem && solved && !retrying ? (
+          !resumeDismissed && (
+            <div className="resume solved">
+              <div>
+                <div className="resume-title">
+                  ✓ You solved {problem.title}
+                  {row?.seconds_to_solve != null && <span className="muted small"> in {duration(row.seconds_to_solve)}</span>}
+                </div>
+                <div className="muted small">
+                  {LEVEL_ICON[problem.level]} {problem.level} · Practise it again from a blank editor, with your old answer hidden.
+                </div>
+              </div>
+              <div className="resume-actions">
+                <button className="run-btn" onClick={() => setView("studio")}>
+                  Retry from scratch →
+                </button>
+                <button className="icon-btn" onClick={dismissResume} title="Hide this and pick something new">
+                  ✕
+                </button>
+              </div>
+            </div>
+          )
+        ) : problem && retrying ? (
+          <div className="resume">
+            <div>
+              <div className="muted small">Retrying (solved before)</div>
+              <div className="resume-title">{problem.title}</div>
+              <div className="muted small">
+                {LEVEL_ICON[problem.level]} {problem.level} · your previous answer stays hidden
+              </div>
+            </div>
+            <button className="run-btn" onClick={() => setView("studio")}>
+              Continue your retry →
+            </button>
+          </div>
+        ) : problem ? (
           <div className="resume">
             <div>
               <div className="muted small">You were working on</div>
@@ -91,8 +129,9 @@ const WINDOWS: [string, string][] = [
 ];
 const PAGE = 60;
 
-type Filters = { q: string; company: string; window: string; topic: string; status: string; source: string; focus: string };
-const NO_FILTERS: Filters = { q: "", company: "", window: "all", topic: "", status: "", source: "", focus: "" };
+type Filters = { q: string; company: string; window: string; topic: string; status: string; source: string; focus: string; tag: string };
+const NO_FILTERS: Filters = { q: "", company: "", window: "all", topic: "", status: "", source: "", focus: "", tag: "" };
+const UNTAGGED = "\u0000untagged"; // filter value for problems with no tags
 const TIER_ICON: Record<Tier, string> = { must: "🔥", often: "⭐" };
 
 function useFilters(): [Filters, (f: Partial<Filters>) => void] {
@@ -113,7 +152,7 @@ function useFilters(): [Filters, (f: Partial<Filters>) => void] {
 }
 
 function ProblemList() {
-  const { problems, levels, companies, problem, progress, openProblem, patterns, listNames } = useStore();
+  const { problems, levels, companies, problem, progress, openProblem, patterns, listNames, tags, allTags } = useStore();
   const [f, setFilter] = useFilters();
   const [companyText, setCompanyText] = useState(f.company);
   const [freq, setFreq] = useState<Record<string, number> | null>(null);
@@ -147,6 +186,7 @@ function ProblemList() {
     if (f.company && freq && !(p.id in freq)) return false;
     if (f.focus === "must" && p.tier !== "must") return false;
     if (f.focus === "often" && !p.tier) return false;
+    if (f.tag === UNTAGGED ? tags[p.id]?.length : f.tag && !tags[p.id]?.includes(f.tag)) return false;
     return true;
   });
   // most asked first: by the chosen company's frequency, else by overall rank within the level
@@ -229,6 +269,21 @@ function ProblemList() {
                 </option>
               ))}
             </select>
+            <select
+              className={f.tag ? "set" : ""}
+              value={f.tag}
+              onChange={(e) => setFilter({ tag: e.target.value })}
+              title="Your own tags: add them from a problem's header"
+            >
+              <option value="">Any tag</option>
+              {allTags.map((t) => (
+                <option key={t.name} value={t.name}>
+                  🏷 {t.name} ({t.count})
+                </option>
+              ))}
+              {f.tag && f.tag !== UNTAGGED && !allTags.some((t) => t.name === f.tag) && <option value={f.tag}>🏷 {f.tag} (0)</option>}
+              <option value={UNTAGGED}>Untagged</option>
+            </select>
             <select value={f.status} onChange={(e) => setFilter({ status: e.target.value })}>
               <option value="">Any status</option>
               <option value="unsolved">Unsolved</option>
@@ -308,6 +363,11 @@ function ProblemList() {
                     {p.tier && <span className={`p-tier ${p.tier}`}>{TIER_ICON[p.tier]}</span>}
                     {p.title}
                   </span>
+                  {tags[p.id]?.map((t) => (
+                    <span key={t} className={`tag-chip small ${f.tag === t ? "on" : ""}`} title="Your tag">
+                      🏷 {t}
+                    </span>
+                  ))}
                   {p.topic && (
                     <span className={`p-tag ${f.topic === p.topic ? "on" : ""}`} title="Main technique">
                       {p.topic.replace(/-/g, " ")}

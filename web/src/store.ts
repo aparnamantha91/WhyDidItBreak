@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Patterns, Problem, ProblemInfo, ProgressRow, RunResult, SubmitResult } from "./types";
+import type { Patterns, Problem, ProblemInfo, TagCount, ProgressRow, RunResult, SubmitResult } from "./types";
 
 const DEFAULT_CODE = `# Playground: write any Python, press Run (Ctrl/Cmd+Enter), then step through it.
 # Open Problems (top right) when you want something to solve.
@@ -126,6 +126,16 @@ interface State {
   submit: () => Promise<void>;
   watchSolution: () => Promise<void>;
   stopWatching: () => void;
+  /** A solved problem opened fresh: its accepted code is hidden until asked for (a run id to replay). */
+  hidden: { runId: number; at: string } | null;
+  dismissHidden: () => void;
+  resumeDismissed: boolean; // the Problems page's "solved: retry?" card was closed for this problem
+  dismissResume: () => void;
+  tags: Record<string, string[]>; // problem id -> the user's own tags
+  allTags: TagCount[]; // every tag in use, most used first
+  refreshTags: () => Promise<void>;
+  setTags: (problemId: string, tags: string[]) => Promise<string | null>; // error message, if refused
+  dismissStruggle: (problemId: string) => Promise<void>;
   togglePanel: () => void;
   setHoverLine: (l: number | null) => void;
   refreshProgress: () => Promise<void>;
@@ -159,6 +169,10 @@ export const useStore = create<State>((set, get) => ({
   submitRes: null,
   submitting: false,
   viewing: null,
+  hidden: null,
+  resumeDismissed: false,
+  tags: {},
+  allTags: [],
   hoverLine: null,
   view: viewFromHash(),
   pendingActive: 0,
@@ -253,7 +267,7 @@ export const useStore = create<State>((set, get) => ({
       } catch {
         /* keep going without history */
       }
-      await get().refreshProgress();
+      await Promise.all([get().refreshProgress(), get().refreshTags()]);
       const last = load("wdib.problem", "");
       if (last && (j.problems as ProblemInfo[]).some((p) => p.id === last)) await get().openProblem(last, true);
       else if (get().view === "studio" && localStorage.getItem("wdib.code") === null) get().setView("problems"); // first visit
@@ -269,8 +283,18 @@ export const useStore = create<State>((set, get) => ({
     save("wdib.problem", id);
     clearTimeout(draftTimer);
     let draft: string | null = null;
+    let hidden: State["hidden"] = null;
     try {
-      draft = (await api<{ code: string | null }>(`/api/drafts/${id}`)).code;
+      const d = await api<{ code: string | null; updated_at: string | null; accepted: { run_id: number; created_at: string } | null }>(
+        `/api/drafts/${id}`,
+      );
+      draft = d.code;
+      // solved, and the draft is still the accepted code (not a retry since): start fresh, so a later
+      // attempt isn't spoiled by seeing the old answer; it can be shown read-only on request
+      if (d.accepted && (!d.updated_at || d.updated_at <= d.accepted.created_at)) {
+        hidden = { runId: d.accepted.run_id, at: d.accepted.created_at };
+        draft = problem.starter;
+      }
     } catch {
       draft = null;
     }
@@ -279,6 +303,8 @@ export const useStore = create<State>((set, get) => ({
     set({
       problem,
       code: draft ?? load(draftKey(id), problem.starter),
+      hidden,
+      resumeDismissed: false,
       res: null,
       step: 0,
       playing: false,
@@ -328,7 +354,7 @@ export const useStore = create<State>((set, get) => ({
   submit: async () => {
     const { problem, code } = get();
     if (!problem) return;
-    set({ submitting: true, viewing: null, playing: false, netError: null });
+    set({ submitting: true, viewing: null, hidden: null, playing: false, netError: null });
     try {
       // report unsent active time first, so time-to-solve includes everything up to this submit
       const pending = get().pendingActive;
@@ -365,6 +391,44 @@ export const useStore = create<State>((set, get) => ({
     const viewing: Viewing = { kind: "solution", code: problem.solution, label: `Reference solution for “${problem.title}”` };
     set({ viewing, res: null, step: 0 });
     await get().run();
+  },
+  dismissHidden: () => set({ hidden: null }),
+  dismissResume: () => set({ resumeDismissed: true }),
+
+  refreshTags: async () => {
+    try {
+      const t = await api<{ problems: Record<string, string[]>; tags: TagCount[] }>("/api/tags");
+      set({ tags: t.problems, allTags: t.tags });
+    } catch {
+      /* server offline */
+    }
+  },
+
+  setTags: async (problemId, next) => {
+    const before = get().tags;
+    set({ tags: { ...before, [problemId]: next } }); // show it right away
+    try {
+      const r = await fetch(`/api/tags/${encodeURIComponent(problemId)}`, {
+        method: "PUT",
+        headers: json,
+        body: JSON.stringify({ tags: next }),
+      });
+      if (!r.ok) {
+        set({ tags: before });
+        return ((await r.json().catch(() => ({}))) as { detail?: string }).detail ?? `Server returned ${r.status}`;
+      }
+      await Promise.all([get().refreshTags(), get().refreshProgress()]); // counts, and the struggled suggestion
+      return null;
+    } catch (e) {
+      set({ tags: before });
+      return (e as Error).message;
+    }
+  },
+
+  dismissStruggle: async (problemId) => {
+    const p = get().progress[problemId];
+    if (p) set({ progress: { ...get().progress, [problemId]: { ...p, suggest_struggled: false } } });
+    await fetch(`/api/tags/${encodeURIComponent(problemId)}/dismiss`, { method: "POST" }).catch(() => {});
   },
   stopWatching: () => set({ viewing: null, res: null, step: 0, playing: false, dirty: true }),
 

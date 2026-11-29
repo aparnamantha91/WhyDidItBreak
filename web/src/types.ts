@@ -206,6 +206,12 @@ export interface ProgressRow {
   seconds_to_solve: number | null;
   runs: number;
   submits: number;
+  suggest_struggled?: boolean; // clearly hard, not tagged "struggled" yet, suggestion not dismissed
+}
+
+export interface TagCount {
+  name: string;
+  count: number;
 }
 
 export interface RunRecord {
@@ -281,6 +287,7 @@ export interface Learnings {
   journal: JournalEntry[];
   log: RunRecord[];
   categories: Record<string, { title: string; lesson: string }>;
+  tags: Record<string, { id: string; title: string; status: "tried" | "solved" | null }[]>;
   db_path: string;
 }
 

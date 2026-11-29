@@ -123,5 +123,58 @@ def test_api_records_and_skips_replays():
     kinds = [r["kind"] for r in c.get("/api/learnings").json()["log"]]
     assert kinds == ["watch", "run"]
     assert c.put("/api/drafts/running-sum", json={"code": "abc"}).status_code == 200
-    assert c.get("/api/drafts/running-sum").json() == {"code": "abc"}
+    d = c.get("/api/drafts/running-sum").json()
+    assert d["code"] == "abc" and d["updated_at"] and d["accepted"] is None
     assert c.delete("/api/progress/running-sum?drafts=true").json()["drafts"] == 1
+
+
+def test_draft_reports_the_last_accepted_submit():
+    assert history.draft_info("running-sum")["accepted"] is None
+    _attempt(BUGGY)  # a failing submit is not "accepted"
+    assert history.draft_info("running-sum")["accepted"] is None
+    _attempt(FIXED)
+    acc = history.draft_info("running-sum")["accepted"]
+    assert acc and history.get_run(acc["run_id"])["code"] == FIXED
+
+
+def test_tags_are_cleaned_counted_and_survive_reset():
+    assert history.set_tags("running-sum", ["  Revisit ", "revisit", "Hard   DP"]) == ["revisit", "hard dp"]
+    history.set_tags("two-sum", ["revisit"])
+    t = history.get_tags()
+    assert {k: set(v) for k, v in t["problems"].items()} == {"running-sum": {"revisit", "hard dp"}, "two-sum": {"revisit"}}
+    assert t["tags"][0] == {"name": "revisit", "count": 2}
+    for bad in (["no/slashes"], [""], ["x" * 25], [f"t{k}" for k in range(9)]):
+        with pytest.raises(ValueError):
+            history.set_tags("running-sum", bad)
+    with pytest.raises(ValueError):
+        history.set_tags("not-a-problem", ["revisit"])
+    history.reset("running-sum", drafts=True)
+    assert set(history.get_tags()["problems"]["running-sum"]) == {"revisit", "hard dp"}  # reset keeps tags
+    assert history.set_tags("running-sum", []) == [] and "running-sum" not in history.get_tags()["problems"]
+
+
+def test_struggled_is_suggested_after_failed_submits():
+    for _ in range(2):
+        _attempt(BUGGY)
+    assert history.progress()["problems"]["running-sum"]["suggest_struggled"] is False
+    _attempt(BUGGY)  # third failed submit
+    assert history.progress()["problems"]["running-sum"]["suggest_struggled"] is True
+    history.set_tags("running-sum", ["struggled"])
+    assert history.progress()["problems"]["running-sum"]["suggest_struggled"] is False
+    history.set_tags("running-sum", [])
+    history.dismiss_tag_prompt("running-sum")
+    assert history.progress()["problems"]["running-sum"]["suggest_struggled"] is False  # "No thanks" sticks
+
+
+def test_tags_api():
+    from fastapi.testclient import TestClient
+
+    from server.main import app
+
+    c = TestClient(app)
+    assert c.put("/api/tags/running-sum", json={"tags": ["Revisit"]}).json() == {"tags": ["revisit"]}
+    assert c.put("/api/tags/running-sum", json={"tags": ["bad/tag"]}).status_code == 400
+    assert c.put("/api/tags/nope", json={"tags": ["x"]}).status_code == 404
+    assert c.get("/api/tags").json()["problems"] == {"running-sum": ["revisit"]}
+    assert c.post("/api/tags/running-sum/dismiss").json() == {"ok": True}
+    assert c.get("/api/learnings").json()["tags"]["revisit"][0]["id"] == "running-sum"
