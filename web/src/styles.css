@@ -550,3 +550,31 @@ kbd { font-family: var(--mono); font-size: 11px; background: #1b2540; border: 1p
 /* resume card for a solved problem: offer a retry instead of "continue" */
 .resume.solved { border-color: rgba(52,211,153,.35); background: rgba(52,211,153,.06); }
 .resume-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+/* estimated Big-O after an accepted submit */
+.cx-card { margin: 10px 0; padding: 10px 12px; border: 1px solid rgba(56,189,248,.35); background: rgba(56,189,248,.06); border-radius: 10px; display: grid; gap: 6px; font-size: 13px; }
+.cx-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; }
+.cx-label { font-size: 10.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); margin-right: 4px; }
+.cx-big { font-family: var(--mono); font-weight: 800; color: #e0f2fe; font-size: 14px; }
+.cx-sep { color: var(--dim); }
+.cx-est { margin-left: auto; font-size: 11px; color: var(--dim); font-style: italic; }
+.cx-reasons { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.cx-reasons li { cursor: default; }
+.cx-reasons li:hover { color: #fde68a; }
+.cx-line { font-family: var(--mono); font-size: 11px; color: var(--sub); }
+.cx-advice { border-top: 1px solid rgba(56,189,248,.25); padding-top: 7px; display: grid; gap: 4px; color: #fef3c7; }
+.cx-tip { color: #e2e8f0; line-height: 1.5; }
+.cx-ok { color: #a7f3d0; font-weight: 600; }
+.cx-timeline { border-top: 1px solid rgba(56,189,248,.25); padding-top: 7px; }
+.cx-timeline ol { margin: 4px 0 0; padding-left: 20px; display: grid; gap: 2px; }
+.cx-badge { margin-left: 6px; font-size: 10.5px; padding: 0 6px; border-radius: 999px; border: 1px solid rgba(251,191,36,.45); color: #fcd34d; }
+.cx-badge.ok { border-color: rgba(52,211,153,.5); color: #a7f3d0; }
+.jcx { font-size: 12px; color: var(--sub); margin: 2px 0 4px; font-family: var(--mono); }
+
+/* the open problem's accepted complexity, in the header */
+.sh-cx { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px; margin-top: 5px; font-size: 12.5px; color: var(--sub); }
+.sh-cx b { font-family: var(--mono); color: #e0f2fe; font-weight: 800; }
+.sh-cx-label { font-size: 10.5px; font-weight: 800; letter-spacing: .07em; text-transform: uppercase; color: var(--accent); }
+.sh-cx-ok { color: #a7f3d0; font-weight: 700; }
+.sh-cx-better { color: #fcd34d; font-weight: 600; }
+.sh-cx-hist { color: var(--dim); font-family: var(--mono); font-size: 11.5px; }

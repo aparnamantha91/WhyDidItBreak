@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from . import bank, demand, history, judge, problems, tracer, values
+from . import bank, complexity, demand, history, judge, problems, tracer, values
 
 @asynccontextmanager
 async def _lifespan(_app):
@@ -19,6 +19,10 @@ async def _lifespan(_app):
         bank.load_seed()
     except Exception as e:  # never keep the app from starting over it
         print(f"bank seed not loaded: {e}")
+    try:
+        history.backfill_complexity()  # accepted submits saved before complexity was estimated
+    except Exception as e:
+        print(f"complexity backfill skipped: {e}")
     yield
 
 
@@ -76,8 +80,18 @@ def run(req: RunRequest):
 def submit(req: SubmitRequest):
     if len(req.code) > 50_000:
         raise HTTPException(413, "Code too long")
-    res = judge.submit(req.code, _problem(req.problem_id))
-    res["run_id"] = history.record_run(req.problem_id, "submit", req.code, history.describe_submit(res))
+    problem = _problem(req.problem_id)
+    res = judge.submit(req.code, problem)
+    verdict = history.describe_submit(res)
+    cx = None
+    if verdict["status"] == "pass":
+        try:
+            cx = complexity.report(req.code, problem)
+        except Exception:  # an estimate must never break a submit
+            cx = None
+    res["complexity"] = cx
+    res["run_id"] = history.record_run(req.problem_id, "submit", req.code, verdict, complexity=cx)
+    res["accepted"] = history.accepted_history(req.problem_id) if verdict["status"] == "pass" else None
     return res
 
 

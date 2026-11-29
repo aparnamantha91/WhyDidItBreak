@@ -257,6 +257,7 @@ export interface JournalEntry {
   first_opened_at: string | null;
   solved_at: string | null;
   mistakes: string[];
+  accepted?: AcceptedEntry[];
   timeline: { id: number; kind: RunRecord["kind"]; status: RunRecord["status"]; category: string | null; created_at: string; summary: string | null }[];
   fix?: {
     before: string;
@@ -296,7 +297,33 @@ export interface SubmitRow extends Omit<Verdict, "status"> {
   status: Verdict["status"] | "skipped";
 }
 
+/** Estimated Big-O of an accepted solution (server/complexity.py). */
+export interface Complexity {
+  time: string;
+  space: string;
+  reasons: { line: number; text: string }[];
+  legend: Record<string, string>; // symbol -> what it measures, e.g. n -> len(nums)
+  confident: boolean;
+  best: { time: string; space: string } | null; // the reference solution's
+  advice: { kind: "time" | "space"; target: string; technique: string | null; tip: string } | null;
+  optimal: boolean;
+}
+
+/** One accepted submit of a problem (no code). */
+export interface AcceptedEntry {
+  run_id: number;
+  created_at: string;
+  time: string | null;
+  space: string | null;
+  confident: boolean;
+  optimal: boolean | null;
+  rank?: (number | boolean)[]; // time then space growth, to compare attempts
+  best?: { time: string; space: string } | null; // the reference solution's
+}
+
 export interface SubmitResult {
+  complexity?: Complexity | null;
+  accepted?: AcceptedEntry[] | null;
   results: SubmitRow[];
   passed: number;
   total: number;

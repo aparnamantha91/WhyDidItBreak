@@ -285,6 +285,19 @@ function JournalCard({ e }: { e: JournalEntry }) {
         </span>
         <button className="link dim" onClick={() => resetProblemPrompt(e.problem_id, e.title)}>reset…</button>
       </div>
+      {e.accepted && e.accepted.some((a) => a.time) && (
+        <div className="jcx">
+          Accepted:{" "}
+          {e.accepted.map((a, k) => (
+            <span key={a.run_id}>
+              {k > 0 && " → "}
+              <b>{a.time}</b>
+              <span className="muted"> / {a.space}</span>
+              {a.optimal && " ✓"}
+            </span>
+          ))}
+        </div>
+      )}
       <div className="dots">
         {e.timeline.map((t) => (
           <button
@@ -453,6 +466,8 @@ function download(data: L) {
       "",
     );
     if (e.mistakes.length) out.push(`Mistakes: ${e.mistakes.join(", ")}`, "");
+    if (e.accepted?.some((a) => a.time))
+      out.push(`Accepted solutions: ${e.accepted.map((a) => `${a.time} time / ${a.space} space${a.optimal ? " (optimal)" : ""}`).join(" → ")}`, "");
     if (e.fix) {
       out.push(`What went wrong: ${e.fix.summary ?? e.fix.title ?? ""}`, "", "```diff");
       for (const l of hunks(diffLines(e.fix.before, e.fix.after))) out.push(l === null ? "…" : `${l.t === "add" ? "+" : l.t === "del" ? "-" : " "} ${l.text}`);
