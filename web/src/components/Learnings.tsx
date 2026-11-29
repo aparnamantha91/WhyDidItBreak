@@ -44,6 +44,7 @@ export function Learnings() {
         ) : (
           <>
             <Overview data={data} />
+            <TaggedProblems tags={data.tags ?? {}} />
             <Mistakes groups={data.mistakes} onPick={setCat} picked={cat} />
             <Journal entries={data.journal} />
             <RunLog log={data.log} category={cat} onClear={() => setCat(null)} categories={data.categories} />
@@ -120,7 +121,9 @@ function ActivityGrid({ daily }: { daily: L["overview"]["daily"] }) {
             const first = k === 0 || parse(weeks[k - 1][0].day).getMonth() !== m;
             return (
               <span key={k} className="heat-month">
-                {first && k < weeks.length - 2 ? MONTHS[m] : ""}
+                {first && k < weeks.length - 2 && (k > 0 || parse(weeks[Math.min(3, weeks.length - 1)][0].day).getMonth() === m)
+                  ? MONTHS[m] // (the first column only if its month lasts long enough not to collide with the next label)
+                  : ""}
               </span>
             );
           })}
@@ -177,6 +180,40 @@ function Stat({ v, l }: { v: string; l: string }) {
       <div className="stat-v">{v}</div>
       <div className="stat-l">{l}</div>
     </div>
+  );
+}
+
+/** The problems you tagged (revisit, struggled, ...), one block per tag. */
+function TaggedProblems({ tags }: { tags: L["tags"] }) {
+  const openProblem = useStore((s) => s.openProblem);
+  const names = Object.keys(tags).sort((a, b) => tags[b].length - tags[a].length || a.localeCompare(b));
+  return (
+    <section className="learn-sec">
+      <h2>Your tags</h2>
+      {!names.length ? (
+        <p className="muted">
+          Nothing tagged yet. Use 🏷 Tag on a problem's header to mark ones to revisit or ones you struggled with.
+        </p>
+      ) : (
+        <div className="tag-groups">
+          {names.map((t) => (
+            <div key={t} className="tag-group">
+              <div className="tag-group-head">
+                <span className="tag-chip">🏷 {t}</span> <span className="muted small">{tags[t].length}</span>
+              </div>
+              <div className="tag-group-list">
+                {tags[t].map((p) => (
+                  <button key={p.id} className="link" onClick={() => openProblem(p.id)}>
+                    {p.status === "solved" ? "✓ " : ""}
+                    {p.title}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -398,6 +435,13 @@ function download(data: L) {
   for (const g of data.mistakes) {
     out.push(`### ${g.title} (×${g.count})`, "", `> ${g.lesson}`, "", `Problems: ${g.problems.map((p) => p.title).join(", ")}`, "");
     for (const e of g.examples) out.push(`- ${e.summary ?? ""}${e.line ? ` (line ${e.line})` : ""}`);
+    out.push("");
+  }
+  const tagNames = Object.keys(data.tags ?? {}).sort();
+  if (tagNames.length) {
+    out.push("## Your tags", "");
+    for (const t of tagNames)
+      out.push(`- **${t}**: ${data.tags[t].map((p) => `${p.status === "solved" ? "✅ " : ""}${p.title}`).join(", ")}`);
     out.push("");
   }
   out.push("## Problem journal", "");

@@ -119,6 +119,31 @@ def reset_one(problem_id: str, drafts: bool = False):
     return history.reset(problem_id, drafts)
 
 
+class Tags(BaseModel):
+    tags: list[str]
+
+
+@app.get("/api/tags")
+def get_tags():
+    return history.get_tags()
+
+
+@app.put("/api/tags/{problem_id}")
+def put_tags(problem_id: str, req: Tags):
+    _problem(problem_id)
+    try:
+        return {"tags": history.set_tags(problem_id, req.tags)}
+    except ValueError as e:
+        raise HTTPException(400, str(e)) from None
+
+
+@app.post("/api/tags/{problem_id}/dismiss")
+def dismiss_tag_prompt(problem_id: str):
+    _problem(problem_id)
+    history.dismiss_tag_prompt(problem_id)
+    return {"ok": True}
+
+
 @app.post("/api/activity")
 def activity(req: Activity):
     history.add_activity(req.problem_id, req.seconds)
@@ -127,7 +152,7 @@ def activity(req: Activity):
 
 @app.get("/api/drafts/{problem_id}")
 def get_draft(problem_id: str):
-    return {"code": history.get_draft(problem_id)}
+    return history.draft_info(problem_id)
 
 
 @app.put("/api/drafts/{problem_id}")

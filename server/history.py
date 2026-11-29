@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import statistics
 from datetime import date, datetime, timedelta, timezone
 
@@ -218,6 +219,17 @@ def get_draft(problem_id: str) -> str | None:
     return row["code"] if row else None
 
 
+def draft_info(problem_id: str) -> dict:
+    """The saved draft plus the last accepted submit, so the client can start a solved problem fresh
+    (the accepted code stays in `runs`; it is only shown when asked for)."""
+    with db.connect() as conn:
+        d = conn.execute("SELECT code, updated_at FROM drafts WHERE problem_id = ?", (problem_id,)).fetchone()
+        a = conn.execute("""SELECT id, created_at FROM runs WHERE problem_id = ? AND kind = 'submit' AND status = 'pass'
+                            ORDER BY id DESC LIMIT 1""", (problem_id,)).fetchone()
+    return {"code": d["code"] if d else None, "updated_at": d["updated_at"] if d else None,
+            "accepted": {"run_id": a["id"], "created_at": a["created_at"]} if a else None}
+
+
 def reset(problem_id: str | None = None, drafts: bool = False) -> dict:
     where, args = ("WHERE problem_id = ?", (problem_id,)) if problem_id else ("", ())
     with db.connect() as conn:
@@ -254,7 +266,75 @@ def progress() -> dict:
     with db.connect() as conn:
         rows = conn.execute("SELECT * FROM progress").fetchall()
         has_any = conn.execute("SELECT EXISTS (SELECT 1 FROM progress) OR EXISTS (SELECT 1 FROM drafts)").fetchone()[0]
-    return {"problems": {r["problem_id"]: dict(r) for r in rows}, "empty": not has_any}
+        failed = dict(conn.execute("""SELECT problem_id, COUNT(*) FROM runs WHERE kind = 'submit' AND status != 'pass'
+                                      GROUP BY problem_id""").fetchall())
+        struggled = {r[0] for r in conn.execute("SELECT problem_id FROM tags WHERE tag = ?", (STRUGGLED,))}
+        dismissed = {r[0] for r in conn.execute("SELECT problem_id FROM tag_prompts")}
+    out = {}
+    for r in rows:
+        row = dict(r)
+        pid = row["problem_id"]
+        hard = (failed.get(pid, 0) >= STRUGGLE_FAILED_SUBMITS
+                or (row["seconds_to_solve"] or 0) >= STRUGGLE_SECONDS
+                or (row["status"] != "solved" and row["active_seconds"] >= STRUGGLE_SECONDS))
+        row["suggest_struggled"] = hard and pid not in struggled and pid not in dismissed
+        out[pid] = row
+    return {"problems": out, "empty": not has_any}
+
+
+# ---------------------------------------------------------------- tags
+
+STRUGGLED = "struggled"
+STRUGGLE_FAILED_SUBMITS = 3  # suggest tagging "struggled" after this many failed submits...
+STRUGGLE_SECONDS = 30 * 60  # ...or this much active time before solving (or without solving yet)
+MAX_TAGS = 8
+_TAG_OK = re.compile(r"^[a-z0-9][a-z0-9 -]{0,23}$")
+
+
+def clean_tag(tag: str) -> str | None:
+    """"  Hard   DP " -> "hard dp"; None if it isn't a usable tag."""
+    t = " ".join(str(tag).lower().split())
+    return t if _TAG_OK.match(t) else None
+
+
+def get_tags() -> dict:
+    with db.connect() as conn:
+        rows = conn.execute("SELECT problem_id, tag FROM tags ORDER BY created_at, tag").fetchall()
+    by_problem: dict[str, list[str]] = {}
+    counts: dict[str, int] = {}
+    for r in rows:
+        by_problem.setdefault(r["problem_id"], []).append(r["tag"])
+        counts[r["tag"]] = counts.get(r["tag"], 0) + 1
+    return {"problems": by_problem,
+            "tags": [{"name": t, "count": c} for t, c in sorted(counts.items(), key=lambda x: (-x[1], x[0]))]}
+
+
+def set_tags(problem_id: str, tags: list[str]) -> list[str]:
+    """Replace a problem's tags. Raises ValueError for an unusable tag or too many."""
+    if not _valid(problem_id):
+        raise ValueError("Unknown problem")
+    clean: list[str] = []
+    for t in tags:
+        c = clean_tag(t)
+        if c is None:
+            raise ValueError(f"Tags are 1-24 letters, digits, spaces or dashes: {t!r}")
+        if c not in clean:
+            clean.append(c)
+    if len(clean) > MAX_TAGS:
+        raise ValueError(f"At most {MAX_TAGS} tags per problem")
+    with db.connect() as conn:
+        old = {r[0]: r[1] for r in conn.execute("SELECT tag, created_at FROM tags WHERE problem_id = ?", (problem_id,))}
+        conn.execute("DELETE FROM tags WHERE problem_id = ?", (problem_id,))
+        conn.executemany("INSERT INTO tags (problem_id, tag, created_at) VALUES (?, ?, ?)",
+                         [(problem_id, t, old.get(t, _now())) for t in clean])
+    return clean
+
+
+def dismiss_tag_prompt(problem_id: str) -> None:
+    if _valid(problem_id):
+        with db.connect() as conn:
+            conn.execute("INSERT INTO tag_prompts (problem_id, dismissed_at) VALUES (?, ?) ON CONFLICT DO NOTHING",
+                         (problem_id, _now()))
 
 
 def get_run(run_id: int) -> dict | None:
@@ -376,6 +456,11 @@ def learnings() -> dict:
 
     log = [{k: r[k] for k in r if k != "code"} | {"title_problem": titles.get(r["problem_id"], r["problem_id"])}
            for r in runs[-MAX_LOG:][::-1]]
-    return {"overview": overview, "mistakes": ranked, "journal": journal, "log": log,
+    tagged: dict[str, list[dict]] = {}
+    for pid, ts in get_tags()["problems"].items():
+        for t in ts:
+            tagged.setdefault(t, []).append({"id": pid, "title": titles.get(pid, pid),
+                                             "status": prog.get(pid, {}).get("status")})
+    return {"overview": overview, "mistakes": ranked, "journal": journal, "log": log, "tags": tagged,
             "categories": {k: {"title": t, "lesson": l} for k, (t, l) in CATEGORIES.items()},
             "db_path": str(db.db_path())}
