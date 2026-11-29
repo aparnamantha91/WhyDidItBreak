@@ -4,6 +4,30 @@ import { duration, joiner } from "../format";
 import { LEVEL_ICON } from "./Problems";
 import { ProblemTags, StruggleHint } from "./TagPicker";
 
+/** The open problem's accepted solutions, by estimated Big-O: latest first in bold, earlier ones after. */
+function AcceptedComplexity() {
+  const accepted = useStore((s) => s.accepted).filter((a) => a.time);
+  const last = accepted[accepted.length - 1];
+  return (
+    <div className="sh-cx" title="Estimated from your accepted code's loops, calls and data structures">
+      <span className="sh-cx-label">Your solution</span>
+      <b>{last.time}</b> time · <b>{last.space}</b> space
+      {last.optimal ? (
+        <span className="sh-cx-ok">✓ optimal</span>
+      ) : last.best ? (
+        <span className="sh-cx-better">
+          → {last.best.time} time{last.best.space !== last.space ? `, ${last.best.space} space` : ""} is possible
+        </span>
+      ) : null}
+      {accepted.length > 1 && (
+        <span className="sh-cx-hist">
+          {accepted.length} accepted: {accepted.map((a) => a.time).join(" → ")}
+        </span>
+      )}
+    </div>
+  );
+}
+
 const SPEEDS: [string, number][] = [
   ["0.1×", 4500],
   ["0.25×", 1800],
@@ -107,6 +131,7 @@ export function StudioHeader() {
             <span>Run any Python and watch it step by step. Not judged, not timed.</span>
           )}
         </div>
+        {p && s.accepted.some((a) => a.time) && <AcceptedComplexity />}
         {p && <ProblemTags problemId={p.id} />}
         {p && <StruggleHint problemId={p.id} />}
       </div>

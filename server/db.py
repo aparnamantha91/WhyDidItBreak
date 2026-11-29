@@ -95,6 +95,12 @@ MIGRATIONS = [
         dismissed_at TEXT NOT NULL
     );
     """,
+    # estimated Big-O of each accepted submit (see complexity.py), so progress across attempts shows
+    """
+    ALTER TABLE runs ADD COLUMN time_o TEXT;
+    ALTER TABLE runs ADD COLUMN space_o TEXT;
+    ALTER TABLE runs ADD COLUMN complexity TEXT;
+    """,
 ]
 
 

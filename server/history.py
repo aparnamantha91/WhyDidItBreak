@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 import statistics
 from datetime import date, datetime, timedelta, timezone
@@ -159,19 +160,21 @@ def _touch(conn, problem_id: str):
 
 
 def record_run(problem_id: str, kind: str, code: str, info: dict, test_index: int | None = None,
-               custom_input: str | None = None) -> int | None:
+               custom_input: str | None = None, complexity: dict | None = None) -> int | None:
     if not _valid(problem_id):
         return None
     with db.connect() as conn:
         _touch(conn, problem_id)
         active = conn.execute("SELECT active_seconds FROM progress WHERE problem_id = ?", (problem_id,)).fetchone()[0]
+        cx = complexity if kind == "submit" and info["status"] == "pass" else None
         cur = conn.execute(
             """INSERT INTO runs (problem_id, kind, created_at, code, test_index, custom_input, status, passed, total,
-                                 error_type, category, title, summary, line, active_seconds)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                                 error_type, category, title, summary, line, active_seconds, time_o, space_o, complexity)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (problem_id, kind, _now(), code, test_index, custom_input, info["status"], info.get("passed"),
              info.get("total"), info.get("error_type"), info.get("category"), info.get("title"),
-             (info.get("summary") or "")[:1000] or None, info.get("line"), active))
+             (info.get("summary") or "")[:1000] or None, info.get("line"), active,
+             cx and cx["time"], cx and cx["space"], json.dumps(cx) if cx else None))
         if kind == "run":
             conn.execute("UPDATE progress SET runs = runs + 1 WHERE problem_id = ?", (problem_id,))
         elif kind == "submit":
@@ -219,6 +222,42 @@ def get_draft(problem_id: str) -> str | None:
     return row["code"] if row else None
 
 
+def accepted_history(problem_id: str) -> list[dict]:
+    """Every accepted submit of a problem with its estimated complexity, oldest first (no code)."""
+    with db.connect() as conn:
+        rows = conn.execute("""SELECT id, created_at, time_o, space_o, complexity FROM runs
+                               WHERE problem_id = ? AND kind = 'submit' AND status = 'pass' ORDER BY id""",
+                            (problem_id,)).fetchall()
+    out = []
+    for r in rows:
+        cx = json.loads(r["complexity"]) if r["complexity"] else {}
+        out.append({"run_id": r["id"], "created_at": r["created_at"], "time": r["time_o"], "space": r["space_o"],
+                    "confident": cx.get("confident", True), "optimal": cx.get("optimal"),
+                    "rank": (cx.get("time_rank") or []) + (cx.get("space_rank") or []),
+                    "best": cx.get("best")})
+    return out
+
+
+def backfill_complexity() -> int:
+    """Estimate the complexity of accepted submits saved before this existed (their code is stored)."""
+    from . import complexity
+
+    with db.connect() as conn:
+        rows = conn.execute("""SELECT id, problem_id, code FROM runs
+                               WHERE kind = 'submit' AND status = 'pass' AND time_o IS NULL""").fetchall()
+    done = 0
+    for r in rows:
+        p = problems.by_id(r["problem_id"])
+        cx = complexity.report(r["code"], p) if p else None
+        if not cx:
+            continue
+        with db.connect() as conn:
+            conn.execute("UPDATE runs SET time_o = ?, space_o = ?, complexity = ? WHERE id = ?",
+                         (cx["time"], cx["space"], json.dumps(cx), r["id"]))
+        done += 1
+    return done
+
+
 def draft_info(problem_id: str) -> dict:
     """The saved draft plus the last accepted submit, so the client can start a solved problem fresh
     (the accepted code stays in `runs`; it is only shown when asked for)."""
@@ -226,8 +265,15 @@ def draft_info(problem_id: str) -> dict:
         d = conn.execute("SELECT code, updated_at FROM drafts WHERE problem_id = ?", (problem_id,)).fetchone()
         a = conn.execute("""SELECT id, created_at FROM runs WHERE problem_id = ? AND kind = 'submit' AND status = 'pass'
                             ORDER BY id DESC LIMIT 1""", (problem_id,)).fetchone()
+        accepted_codes = {r[0].strip() for r in conn.execute(
+            "SELECT code FROM runs WHERE problem_id = ? AND kind = 'submit' AND status = 'pass'", (problem_id,))}
+    # a retry is a draft changed after the accept *and* different from every accepted answer (an autosave of
+    # the same code later on is still just the answer, and stays hidden)
+    retrying = bool(d and a and d["updated_at"] > a["created_at"] and d["code"].strip() not in accepted_codes)
     return {"code": d["code"] if d else None, "updated_at": d["updated_at"] if d else None,
-            "accepted": {"run_id": a["id"], "created_at": a["created_at"]} if a else None}
+            "accepted": {"run_id": a["id"], "created_at": a["created_at"]} if a else None,
+            "retrying": retrying,
+            "history": accepted_history(problem_id)}
 
 
 def reset(problem_id: str | None = None, drafts: bool = False) -> dict:
@@ -438,6 +484,11 @@ def learnings() -> dict:
             "timeline": [{"id": r["id"], "kind": r["kind"], "status": r["status"], "category": r["category"],
                           "created_at": r["created_at"], "summary": r["summary"]} for r in mine[-60:]],
             "mistakes": sorted({m["category"] for m in mistakes if m["problem_id"] == pid}),
+            "accepted": [{"run_id": r["id"], "created_at": r["created_at"], "time": r.get("time_o"),
+                          "space": r.get("space_o"),
+                          "optimal": (json.loads(r["complexity"]).get("optimal") if r.get("complexity") else None),
+                          "confident": True}
+                         for r in mine if r["kind"] == "submit" and r["status"] == "pass"],
         }
         first_pass = next((r for r in mine if r["kind"] == "submit" and r["status"] == "pass"), None)
         if first_pass:

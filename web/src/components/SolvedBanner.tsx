@@ -7,12 +7,13 @@ export function SolvedBanner() {
   const viewing = useStore((s) => s.viewing);
   const replay = useStore((s) => s.replay);
   const dismiss = useStore((s) => s.dismissHidden);
+
   if (!hidden || viewing) return null;
   const on = new Date(hidden.at).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
   return (
     <div className="solved-banner">
       <span>
-        ✓ Solved {on}. Your accepted code is hidden so you can retry from scratch.
+        Your accepted code ({on}) is hidden for a fresh try.
       </span>
       <span className="sb-actions">
         <button onClick={() => replay(hidden.runId)} title="Opens it read-only; your new attempt stays as it is">

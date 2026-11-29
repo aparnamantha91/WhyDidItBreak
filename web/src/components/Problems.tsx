@@ -3,6 +3,7 @@ import { load, save, useStore, type Tab } from "../store";
 import type { ProblemInfo, SubmitRow, Tier } from "../types";
 import { md } from "./ErrorCard";
 import { duration } from "../format";
+import { ComplexityCard } from "./ComplexityCard";
 
 export const LEVEL_ICON: Record<string, string> = { Beginner: "🌱", Intermediate: "🔥", Advanced: "🚀" };
 const STATUS: Record<SubmitRow["status"], [string, string]> = {
@@ -37,7 +38,8 @@ export function Problems() {
 
 /** Full-page problem browser: leaving the studio here stops the clock on the open problem. */
 export function ProblemsPage() {
-  const { problem, progress, pendingActive, setView, openPlayground, code, resumeDismissed, dismissResume } = useStore();
+  const { problem, progress, pendingActive, setView, openPlayground, code, resumeDismissed, dismissResume, accepted } = useStore();
+  const last = accepted.length ? accepted[accepted.length - 1] : null;
   const row = problem ? progress[problem.id] : undefined;
   const solved = row?.status === "solved";
   // a solved problem shows its starter code until you type: then it's a retry in progress
@@ -54,7 +56,9 @@ export function ProblemsPage() {
                   {row?.seconds_to_solve != null && <span className="muted small"> in {duration(row.seconds_to_solve)}</span>}
                 </div>
                 <div className="muted small">
-                  {LEVEL_ICON[problem.level]} {problem.level} · Practise it again from a blank editor, with your old answer hidden.
+                  {LEVEL_ICON[problem.level]} {problem.level}
+                  {last?.time && <> · latest accepted: {last.time} time, {last.space} space{last.optimal === false && " (a faster approach exists)"}</>}
+                  {" "}· Practise it again from a blank editor, with your old answer hidden.
                 </div>
               </div>
               <div className="resume-actions">
@@ -558,6 +562,7 @@ function Tests() {
           )}
         </div>
       )}
+      {rows && submitRes!.passed === submitRes!.total && submitRes!.complexity && <ComplexityCard cx={submitRes!.complexity} />}
       {(rows ?? problem.cases.map((c) => ({ ...c, status: null }))).map((r) => {
         const st = r.status as SubmitRow["status"] | null;
         const row = r as SubmitRow;

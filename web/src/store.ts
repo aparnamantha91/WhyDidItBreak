@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import type { Patterns, Problem, ProblemInfo, TagCount, ProgressRow, RunResult, SubmitResult } from "./types";
+import type { AcceptedEntry, Patterns, Problem, ProblemInfo, TagCount, ProgressRow, RunResult, SubmitResult } from "./types";
 
 const DEFAULT_CODE = `# Playground: write any Python, press Run (Ctrl/Cmd+Enter), then step through it.
 # Open Problems (top right) when you want something to solve.
@@ -129,6 +129,7 @@ interface State {
   /** A solved problem opened fresh: its accepted code is hidden until asked for (a run id to replay). */
   hidden: { runId: number; at: string } | null;
   dismissHidden: () => void;
+  accepted: AcceptedEntry[]; // the open problem's accepted submits with their complexity, oldest first
   resumeDismissed: boolean; // the Problems page's "solved: retry?" card was closed for this problem
   dismissResume: () => void;
   tags: Record<string, string[]>; // problem id -> the user's own tags
@@ -170,6 +171,7 @@ export const useStore = create<State>((set, get) => ({
   submitting: false,
   viewing: null,
   hidden: null,
+  accepted: [],
   resumeDismissed: false,
   tags: {},
   allTags: [],
@@ -284,14 +286,20 @@ export const useStore = create<State>((set, get) => ({
     clearTimeout(draftTimer);
     let draft: string | null = null;
     let hidden: State["hidden"] = null;
+    let accepted: AcceptedEntry[] = [];
     try {
-      const d = await api<{ code: string | null; updated_at: string | null; accepted: { run_id: number; created_at: string } | null }>(
-        `/api/drafts/${id}`,
-      );
+      const d = await api<{
+        code: string | null;
+        updated_at: string | null;
+        accepted: { run_id: number; created_at: string } | null;
+        history?: AcceptedEntry[];
+        retrying?: boolean;
+      }>(`/api/drafts/${id}`);
       draft = d.code;
+      accepted = d.history ?? [];
       // solved, and the draft is still the accepted code (not a retry since): start fresh, so a later
       // attempt isn't spoiled by seeing the old answer; it can be shown read-only on request
-      if (d.accepted && (!d.updated_at || d.updated_at <= d.accepted.created_at)) {
+      if (d.accepted && !(d.retrying ?? (d.updated_at && d.updated_at > d.accepted.created_at))) {
         hidden = { runId: d.accepted.run_id, at: d.accepted.created_at };
         draft = problem.starter;
       }
@@ -304,6 +312,7 @@ export const useStore = create<State>((set, get) => ({
       problem,
       code: draft ?? load(draftKey(id), problem.starter),
       hidden,
+      accepted,
       resumeDismissed: false,
       res: null,
       step: 0,
@@ -373,6 +382,7 @@ export const useStore = create<State>((set, get) => ({
       });
       if (!r.ok) throw new Error(`Server returned ${r.status}`);
       const submitRes = { ...((await r.json()) as SubmitResult), code };
+      if (submitRes.accepted) set({ accepted: submitRes.accepted });
       await get().refreshProgress();
       set({ submitRes, tab: "tests", showPanel: true });
       // go straight to the first case that broke, so there is something to debug

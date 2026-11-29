@@ -178,3 +178,13 @@ def test_tags_api():
     assert c.get("/api/tags").json()["problems"] == {"running-sum": ["revisit"]}
     assert c.post("/api/tags/running-sum/dismiss").json() == {"ok": True}
     assert c.get("/api/learnings").json()["tags"]["revisit"][0]["id"] == "running-sum"
+
+
+def test_an_autosave_of_the_accepted_code_is_not_a_retry(monkeypatch):
+    _attempt(FIXED)
+    later = "2999-01-01T00:00:00+00:00"
+    monkeypatch.setattr(history, "_now", lambda: later)
+    history.save_draft("running-sum", FIXED + "\n")  # same answer, saved again later
+    assert history.draft_info("running-sum")["retrying"] is False
+    history.save_draft("running-sum", "def running_sum(nums):\n    return []\n")  # a real retry
+    assert history.draft_info("running-sum")["retrying"] is True
